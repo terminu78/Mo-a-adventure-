@@ -11,7 +11,7 @@
 <body>
 <div id="app">
   <header id="hud">
-    <div class="top"><span id="name">Nyx</span><span><span id="level">❤ Nv 1</span> <button id="mute" aria-label="Som">🔊</button></span></div>
+    <div class="top"><span id="name">Nyx</span><span><span id="level">❤ Nv 1</span> <button id="mute" aria-label="Som">🔊</button><button id="fullscreen" aria-label="Tela cheia">⛶</button></span></div>
     <div id="xp"><span></span></div>
     <div id="karma" title="Bondade / maldade"><i>😈</i><b><span></span></b><i>😇</i></div>
     <div id="bars">
@@ -23,13 +23,14 @@
   </header>
   <main id="stage" class="room">
     <canvas id="bg"></canvas>
+    <canvas id="pback"></canvas>
     <canvas id="gl" width="256" height="400"></canvas>
     <div id="curtain" hidden></div>
     <canvas id="fx"></canvas>
     <div id="fade"></div>
     <div id="bubble" hidden></div>
     <div id="toast" hidden></div>
-    <div id="gamehud" hidden><span id="gscore">0</span><span id="glives"></span><button id="gquit" aria-label="Sair do jogo">✖</button></div>
+    <div id="gamehud" hidden><span id="gscore">0</span><span id="glives"></span><button id="gpartner" aria-label="Parceiro">👤</button><button id="gquit" aria-label="Sair do jogo">✖</button></div>
     <div id="salabar" hidden><button id="salaAuto">▶ Automático</button></div>
     <div id="clarbar" hidden></div>
     <div id="map" hidden>
@@ -43,11 +44,13 @@
     </div>
     <div id="panel" hidden></div>
     <div id="lab" hidden>
+      <canvas id="labback"></canvas>
       <canvas id="labgl"></canvas>
       <canvas id="labfx"></canvas>
       <div id="labtop"><span id="labname">Casa Mágica</span><span id="labbat"></span><span id="labcr"></span><button id="labexit" aria-label="Voltar">✖</button></div>
       <div id="labhub"></div>
       <div id="labbubble" hidden></div>
+      <div id="labzoom" hidden></div>
       <div id="labbar" hidden></div>
       <div id="labman" hidden></div>
       <div id="labpanel" hidden></div>
@@ -75,6 +78,7 @@
   </div>
 </div>
 <script src="data.js"></script>
+<script src="partner.js"></script>
 <script src="lab.js"></script>
 <script src="main.js"></script>
 </body>

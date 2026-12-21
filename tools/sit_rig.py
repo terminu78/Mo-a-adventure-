@@ -42,6 +42,8 @@ JOINT = {"torso": (122, 540),        # cintura/quadril: raiz do corpo
          "armL": (426, 413), "armR": (612, 442),  # ombros
          "thighL": None, "thighR": (335, 690),   # quadril (coxa da frente: soquete do tronco, abaixo)
          "legL": (172, 877), "legR": (450, 885)}  # joelhos
+# centro da bola do joelho (na folha, na peça da coxa): a canela gira aqui, sem desalinhar ao levantar
+KNEE = {"thighL": (170, 810), "thighR": (440, 807)}
 # nome no motor -> (peça da folha, mãe na animação, recorte do pino do pescoço)
 NECK_PEG = [(120, 252), (185, 252), (185, 290), (120, 290)]
 ORDER = [  # de trás para frente
@@ -84,6 +86,8 @@ def layout():
     piece = {n: p for n, p, _ in ORDER}
     joint = dict(JOINT)
     joint["thighL"] = _pose("thighL")[2](*_pose("torso")[1](*JOINT["torso"]))  # gira no quadril do tronco
+    for leg, thigh in (("legL", "thighL"), ("legR", "thighR")):  # canela gira no centro da bola do joelho da coxa
+        joint[leg] = _pose(leg)[2](*_pose(thigh)[1](*KNEE[thigh]))
     out = [dict(name="torso_ref", part="torso", anchor=JOINT["torso"],
                 target=_pose("torso")[1](*JOINT["torso"]), ang=FIT["torso"][0], hide=True)]
     names = [n for n, _, _ in ORDER]

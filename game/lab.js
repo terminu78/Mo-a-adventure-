@@ -16,6 +16,8 @@ window.MoaLab = function createLab(api) {
   const topName = $('#labname'), topBat = $('#labbat'), topCr = $('#labcr'), bubble = $('#labbubble');
   const fileIn = $('#labfile');
   const ctx = fxc.getContext('2d');
+  const backc = $('#labback'), bctx = backc.getContext('2d'), PT = window.MoaPartner;
+  const PS = { ph: 0, d: 0, peak: false };
   const ROBOTS = L.robots;
   const robotById = (id) => ROBOTS.find((r) => r.id === id);
 
@@ -327,13 +329,35 @@ window.MoaLab = function createLab(api) {
   function layout() {
     const W = root.clientWidth, H = root.clientHeight;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    for (const c of [glc, fxc]) { c.style.width = W + 'px'; c.style.height = H + 'px'; c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    for (const c of [glc, fxc, backc]) { c.style.width = W + 'px'; c.style.height = H + 'px'; c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
     if (!cur) return;
     const top = 44, bot = (mode === 'manual' ? man.offsetHeight : bar.offsetHeight) + 10;
     const aw = W - 12, ah = Math.max(80, H - top - bot);
     const s = Math.min(aw / cur.iw, ah / cur.ih);
-    view = { s, ox: (W - cur.iw * s) / 2, oy: top + (ah - cur.ih * s) / 2, W, H };
+    base0 = { s, ox: (W - cur.iw * s) / 2, oy: top + (ah - cur.ih * s) / 2 };
+    view = { s, ox: base0.ox, oy: base0.oy, W, H }; zoomK = 1;
   }
+  /* ---- zoom: roda do mouse, pinça com dois dedos e botões ---- */
+  let base0 = { s: 1, ox: 0, oy: 0 }, zoomK = 1;
+  function zoomAt(k, fx, fy) {
+    const nk = clamp(k, 1, 5), r = nk / zoomK;
+    view.ox = fx - (fx - view.ox) * r; view.oy = fy - (fy - view.oy) * r; view.s = base0.s * nk; zoomK = nk;
+    if (nk === 1) { view.ox = base0.ox; view.oy = base0.oy; }
+    panClamp();
+  }
+  function panClamp() { // a imagem nunca sai toda da tela
+    const w = cur.iw * view.s, h = cur.ih * view.s, m = 60;
+    view.ox = clamp(view.ox, m - w, view.W - m); view.oy = clamp(view.oy, m - h, view.H - m);
+  }
+  function zoomFocus() { // botões: aproxima nos glúteos
+    const [cx, cy] = P && P.bumps.length ? centroid() : [cur.iw / 2, cur.ih / 2];
+    return toScreen(cx, cy);
+  }
+  glc.addEventListener('wheel', (e) => {
+    if (!cur || mode === 'hub') return;
+    e.preventDefault(); const [sx, sy] = rel(e);
+    zoomAt(zoomK * Math.exp(-e.deltaY * 0.0015), sx, sy);
+  }, { passive: false });
   window.addEventListener('resize', () => active && layout());
 
   /* ===================== DEFORMAÇÃO ===================== */
@@ -471,7 +495,24 @@ window.MoaLab = function createLab(api) {
     st.parts = st.parts.filter((p) => p.t < p.life);
     c.globalAlpha = 1;
     if (st.anim) drawBatteryAnim(dt);
+    drawPartner(dt);
     if (mode === 'manual') drawHandles();
+  }
+  // parceiro (👤): silhueta na frente, cilindro atrás (a ponta some no corpo); segue o hump/encoxada
+  function drawPartner(dt) {
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.clearRect(0, 0, view.W, view.H);
+    if (!PT || !S.partner || st.off || !P.bumps.length) return;
+    if (st.hump > 0) PS.d = Math.pow(clamp(1 - st.humpT / L.humpPeriod[st.hump - 1], 0, 1), 2);
+    else if (st.grind) PS.d = 0.8 + 0.2 * Math.sin(st.t * 2.4);
+    else { // ritmo próprio, de leve
+      PS.ph += dt * Math.PI * 2 * 1.1; PS.d = Math.pow((1 - Math.cos(PS.ph)) / 2, 1.5);
+      if (PS.d > 0.92 && !PS.peak) { PS.peak = true; st.springs.forEach((sp) => { sp.vs += 1.2; sp.vy += 40; }); drain(L.drain.hump * 0.3); }
+      else if (PS.d < 0.5) PS.peak = false;
+    }
+    const [cx, cy] = centroid(); deform(cx, cy, 1, out2); const [x, y] = toScreen(out2[0], out2[1]);
+    const size = cur.ih * view.s * 0.6, flip = P.head[0] > cx; // ele fica do lado oposto ao rosto
+    if (S.partner === 2) PT.cylinder(bctx, x, y, size * 1.4, PS.d);
+    else PT.man(ctx, x, y, size, PS.d, flip, 0.4);
   }
   function drawBattery(c, x, y, w, h, fill) {
     c.fillStyle = '#111'; c.fillRect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4);
@@ -541,12 +582,15 @@ window.MoaLab = function createLab(api) {
   function say(key) {
     const list = D.lines[key]; if (!list || !cur) return;
     bubble.textContent = pick(list); bubble.hidden = false; bubbleT = 2.6;
-    bubble.style.left = '0px'; bubbleHalf = Math.min(view.W / 2, bubble.offsetWidth / 2 + 6); // mede 1x por fala
+    bubble.style.left = '0px'; bubble.className = 'side-r'; bubbleW = Math.min(view.W * 0.7, bubble.offsetWidth + 4); // mede 1x por fala
   }
-  let bubbleHalf = 90;
-  function placeBubble() {
-    const [x, y] = toScreen(P.head[0], P.head[1]);
-    bubble.style.left = clamp(x, bubbleHalf, view.W - bubbleHalf) + 'px'; bubble.style.top = clamp(y - 30, 90, view.H - 60) + 'px';
+  let bubbleW = 180;
+  function placeBubble() { // ao lado do rosto, sem cobrir
+    const [x, y] = toScreen(P.head[0], P.head[1]), off = 0.09 * Math.max(cur.iw, cur.ih) * view.s;
+    const right = x + off + bubbleW <= view.W || x - off - bubbleW < 0;
+    bubble.className = right ? 'side-r' : 'side-l';
+    bubble.style.left = (right ? clamp(x + off, 4, view.W - bubbleW) : clamp(x - off, bubbleW, view.W)) + 'px';
+    bubble.style.top = clamp(y, 70, view.H - 60) + 'px';
   }
 
   /* ===================== TOQUE ===================== */
@@ -566,10 +610,18 @@ window.MoaLab = function createLab(api) {
   }
   function local(i, dx, dy) { const b = P.bumps[i], ca = Math.cos(b.a), sa = Math.sin(b.a); return [dx * ca + dy * sa, -dx * sa + dy * ca]; }
   function rel(e) { const r = root.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  const touches = new Map(); let pinch = null;
+  function pinchInfo() { const [a, b] = [...touches.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
   glc.addEventListener('pointerdown', (e) => {
     if (!cur || mode === 'hub' || !panel.hidden) return;
     e.stopPropagation();
     const [sx, sy] = rel(e);
+    if (e.pointerType === 'touch') touches.set(e.pointerId, [sx, sy]); // pinça só com os dedos
+    if (touches.size === 2) { // dois dedos: zoom e mover (cancela o toque em andamento)
+      if (drag) { const h = drag.h; if (h.zone === 'bump') { st.springs[h.i].tx = null; if (drag.squeeze) drag.squeeze.tk = 0; } drag = null; }
+      edit = null; pinch = Object.assign(pinchInfo(), { k: zoomK }); glc.setPointerCapture(e.pointerId); return;
+    }
+    if (touches.size > 2) return;
     if (mode === 'manual' && editDown(sx, sy)) { glc.setPointerCapture(e.pointerId); edit.id = e.pointerId; return; }
     const [ix, iy] = screenToImage(sx, sy); const h = hit(ix, iy);
     if (!h) return;
@@ -579,6 +631,12 @@ window.MoaLab = function createLab(api) {
   });
   glc.addEventListener('pointermove', (e) => {
     const [sx, sy] = rel(e);
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, [sx, sy]);
+    if (pinch && touches.size === 2) {
+      const p = pinchInfo();
+      view.ox += p.x - pinch.x; view.oy += p.y - pinch.y; pinch.x = p.x; pinch.y = p.y;
+      zoomAt(pinch.k * (p.d / pinch.d), p.x, p.y); return;
+    }
     if (edit && e.pointerId === edit.id) return editMove(sx, sy);
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved && Math.hypot(sx - drag.sx, sy - drag.sy) > 6 && !drag.squeeze) drag.moved = true;
@@ -589,6 +647,8 @@ window.MoaLab = function createLab(api) {
     }
   });
   function up(e) {
+    touches.delete(e.pointerId);
+    if (pinch) { if (touches.size < 2) pinch = null; return; }
     if (edit && e.pointerId === edit.id) { editUp(); return; }
     if (!drag || e.pointerId !== drag.id) return;
     const h = drag.h;
@@ -716,7 +776,7 @@ window.MoaLab = function createLab(api) {
     mode = m;
     root.className = m === 'hub' ? 'hub' : 'play';
     hub.hidden = m !== 'hub'; bar.hidden = m !== 'play'; man.hidden = m !== 'manual';
-    glc.hidden = m === 'hub'; bubble.hidden = true;
+    glc.hidden = m === 'hub'; backc.hidden = m === 'hub'; bubble.hidden = true; zoomBox.hidden = m === 'hub';
     if (m === 'hub') { cur = null; drag = null; edit = null; }
     topLine();
   }
@@ -876,6 +936,13 @@ window.MoaLab = function createLab(api) {
       [['📥 Importar imagem', () => { closePanel(); fileIn.click(); }, 'good'], ['Fechar', closePanel]], list);
   }
 
+  const zoomBox = $('#labzoom');
+  zoomBox.append(btn('＋', () => { const [x, y] = zoomFocus(); zoomAt(zoomK * 1.4, x, y); }),
+    btn('－', () => { const [x, y] = zoomFocus(); zoomAt(zoomK / 1.4, x, y); }),
+    btn('⟲', () => zoomAt(1, 0, 0)));
+  const pBtn = btn('👤', () => { S.partner = (S.partner + 1) % 3; pLabel(); toast('Parceiro: ' + PT.NAMES[S.partner]); save(); });
+  function pLabel() { pBtn.textContent = ['👤', '🕺', '🧪'][S.partner]; pBtn.classList.toggle('on', S.partner > 0); }
+  pLabel(); zoomBox.append(pBtn);
   // hub: botões fixos da sala
   hub.replaceChildren();
   const screens = el('div', 'screens'); for (let i = 0; i < 3; i++) screens.append(el('i'));

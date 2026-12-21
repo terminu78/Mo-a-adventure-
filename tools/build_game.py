@@ -25,6 +25,7 @@ def main():
     data_js = (ROOT / 'data.js').read_text()
     main_js = (ROOT / 'main.js').read_text()
     lab_js = (ROOT / 'lab.js').read_text()
+    partner_js = (ROOT / 'partner.js').read_text()
     robos_cfg = json.loads((ROOT / 'assets' / 'robos.json').read_text())
     robos = {'cfg': robos_cfg, 'urls': {
         rid: 'data:image/png;base64,' + base64.b64encode((ROOT / 'assets' / 'robos' / f'robo{rid[1:]}.png').read_bytes()).decode()
@@ -35,7 +36,7 @@ def main():
     assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas, 'robos': robos}).replace('<', '\\u003c')
     assets_js = 'window.MOA_ASSETS=' + assets + ';'
 
-    scripts = [assets_js, data_js, lab_js, main_js]
+    scripts = [assets_js, data_js, partner_js, lab_js, main_js]
     csp = ("default-src 'none'; img-src data:; style-src " + sha(css) + "; script-src "
            + ' '.join(sha(s) for s in scripts)
            + "; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
@@ -43,7 +44,7 @@ def main():
     html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>',
                   lambda m: f'<meta http-equiv="Content-Security-Policy" content="{csp}">', html)
     html = html.replace('<link rel="stylesheet" href="style.css">', lambda_style(css))
-    html = html.replace('<script src="data.js"></script>\n<script src="lab.js"></script>\n<script src="main.js"></script>',
+    html = html.replace('<script src="data.js"></script>\n<script src="partner.js"></script>\n<script src="lab.js"></script>\n<script src="main.js"></script>',
                         ''.join(f'<script>{s}</script>\n' for s in scripts))
     assert 'src="main.js"' not in html and 'href="style.css"' not in html
     out = ROOT / 'dist'

@@ -1,0 +1,41 @@
+/* Parceiro opcional nos minigames e na Casa Mágica (escolha no botão 👤):
+ *   1 = silhueta masculina translúcida que encosta e encoxa (desenhada NA FRENTE dela)
+ *   2 = cilindro translúcido (desenhado ATRÁS dela: a ponta some no corpo, sem nada explícito)
+ * Só desenho em canvas 2D; quem chama informa o ponto do quadril, o tamanho e a fase (0 longe .. 1 encostado).
+ */
+'use strict';
+window.MoaPartner = (() => {
+  const NAMES = ['Desligado', 'Silhueta', 'Cilindro'];
+  // cilindro: entra pela direita, na diagonal; d = 0 fora, 1 dentro (parte escondida atrás dela)
+  function cylinder(c, hx, hy, size, d) {
+    const r = size * 0.045, ang = -0.35, ux = Math.cos(ang), uy = Math.sin(ang);
+    const out = size * 0.32, inside = size * 0.14;
+    const tip = out * (1 - d) - inside * d; // distância da ponta até o quadril, ao longo do eixo
+    const tx = hx + ux * tip, ty = hy + uy * tip, len = size * 1.6;
+    c.save(); c.translate(tx, ty); c.rotate(ang);
+    const g = c.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, 'rgba(200,240,255,0.55)'); g.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+    g.addColorStop(0.6, 'rgba(160,210,255,0.4)'); g.addColorStop(1, 'rgba(120,170,255,0.55)');
+    c.fillStyle = g; c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = Math.max(1, size * 0.004);
+    c.beginPath(); c.moveTo(len, -r); c.lineTo(0, -r); c.ellipse(0, 0, r * 0.45, r, 0, -Math.PI / 2, Math.PI / 2, true);
+    c.lineTo(len, r); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(r * 0.6, -r * 0.55, len, r * 0.18); // brilho
+    c.restore();
+  }
+  // silhueta: quadril dele no quadril dela; d aproxima (cresce e encosta), bob = balanço
+  function man(c, hx, hy, size, d, flip, alpha) {
+    const k = size * (1 + 0.06 * d), push = (1 - d) * size * 0.08;
+    c.save(); c.translate(hx + (flip ? -push : push), hy + push * 0.3); c.scale(flip ? -k : k, k);
+    c.globalAlpha = alpha || 0.6;
+    c.fillStyle = '#0b0614'; c.strokeStyle = '#ff7ad0'; c.lineWidth = 0.006;
+    c.beginPath(); // tronco (ombros largos) -> cintura -> quadril -> coxas
+    c.moveTo(-0.27, -0.62); c.quadraticCurveTo(0, -0.7, 0.27, -0.62);
+    c.lineTo(0.2, -0.3); c.quadraticCurveTo(0.17, -0.12, 0.2, 0.02);
+    c.quadraticCurveTo(0.22, 0.25, 0.15, 0.5); c.lineTo(0.04, 0.5); c.lineTo(0.02, 0.16);
+    c.lineTo(-0.02, 0.16); c.lineTo(-0.04, 0.5); c.lineTo(-0.15, 0.5);
+    c.quadraticCurveTo(-0.22, 0.25, -0.2, 0.02); c.quadraticCurveTo(-0.17, -0.12, -0.2, -0.3); c.closePath();
+    c.fill(); c.stroke();
+    c.restore();
+  }
+  return { NAMES, cylinder, man };
+})();

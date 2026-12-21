@@ -150,7 +150,7 @@ button span { display: block; font-size: 20px; }
   repeating-linear-gradient(90deg, #22103d 0 30px, #28134a 30px 60px); }
 #lab.play { background:
   radial-gradient(ellipse at 50% 55%, #f9c6ea 0, #c86bb8 45%, #4a2066 85%, #1d0c30 100%); }
-#labgl, #labfx { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
+#labgl, #labfx, #labback { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
 #labfx { pointer-events: none; image-rendering: auto; }
 #labtop { position: absolute; z-index: 2; top: 6px; left: 6px; right: 6px; display: flex; gap: 8px; align-items: center; font-size: 15px; }
 #labtop span { background: #000a; padding: 4px 8px; border-radius: 8px; }
@@ -194,3 +194,46 @@ button span { display: block; font-size: 20px; }
 #labpanel button:disabled { opacity: .5; }
 .inlab #toast { bottom: auto; top: 52px; }
 #labhub button::first-line { font-size: 28px; line-height: 1.3; }
+#fullscreen { padding: 0 6px; font-size: 14px; border-width: 2px; margin-left: 4px; box-shadow: none; }
+#panel > div { max-height: 100%; overflow-y: auto; touch-action: pan-y; }
+
+/* Tela deitada (computador, itch.io): personagem à esquerda ocupando a altura toda; HUD e botões numa coluna */
+@media (min-aspect-ratio: 5/4) {
+  #app { display: grid; grid-template-columns: 1fr clamp(200px, 26vw, 320px); grid-template-rows: auto auto 1fr; }
+  #stage { grid-column: 1; grid-row: 1 / 4; min-height: 0; }
+  #hud { grid-column: 2; grid-row: 1; }
+  #tray { grid-column: 2; grid-row: 2; flex-wrap: wrap; }
+  #actions { grid-column: 2; grid-row: 3; grid-template-columns: repeat(2, 1fr); align-content: start; overflow-y: auto; }
+  #actions button { font-size: 12px; padding: 6px 0; }
+  #bars { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-aspect-ratio: 5/4) and (max-height: 420px) {
+  #hud { padding: 4px 6px; gap: 3px; }
+  #actions { gap: 2px; padding: 4px; }
+  #actions button { padding: 2px 0; font-size: 11px; }
+  #actions button span { font-size: 15px; }
+}
+/* balão ao lado do rosto: rabicho aponta para ela */
+#bubble.side-r { transform: translate(0, -50%); animation: none; }
+#bubble.side-l { transform: translate(-100%, -50%); animation: none; }
+#bubble.side-r::after, #bubble.side-l::after { bottom: auto; top: 50%; border: 7px solid transparent; transform: translateY(-50%); }
+#bubble.side-r::after { left: -14px; border-right-color: #000; }
+#bubble.side-l::after { left: auto; right: -14px; border-left-color: #000; }
+#labbubble.side-r { transform: translate(0, -50%); }
+#labbubble.side-l { transform: translate(-100%, -50%); }
+#labzoom { position: absolute; z-index: 2; right: 6px; top: 50px; display: grid; gap: 4px; }
+#labzoom button { width: 38px; height: 34px; padding: 0; font-size: 17px; background: #2c2552dd; }
+#pback { position: absolute; pointer-events: none; z-index: 0; }
+#gpartner { padding: 4px 10px; }
+#gpartner.on { background: #b04a8c; }
+#labback { pointer-events: none; }
+#labzoom button.on { background: #b04a8c; }
+@media (min-aspect-ratio: 5/4) {
+  .gamebox #stage { width: min(100%, 78vh); justify-self: center; }
+  .gamebox #app { background: #0d0b1f; }
+}
+@media (min-aspect-ratio: 5/4) {
+  .inlab #app { grid-template-columns: 1fr; }
+  .inlab #stage { grid-column: 1; }
+  .inlab #hud, .inlab #actions, .inlab #tray { display: none; }
+}

@@ -23,7 +23,7 @@
     sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
     clarPts: 0, clarBest: 0, clarWon: false, clarUp: { sponge: 0, gloves: 0, hand: 0 },
     camRescued: false, camFriend: false, camBest: 0,
-    lab: { cr: 0, own: [], bat: {}, cells: 0, day: '', earned: 0, trial: {} } };
+    lab: { cr: 0, own: [], bat: {}, cells: 0, day: '', earned: 0, trial: {} }, partner: 0 };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -67,6 +67,7 @@
     s.camFriend = s.camRescued && d.camFriend === true; // amiga só depois do resgate
     s.camBest = Math.floor(num(d.camBest, 0, 1e7, 0));
     s.lab = sanitizeLab(d.lab);
+    s.partner = Math.floor(num(d.partner, 0, 2, 0));
     const up = d.clarUp && typeof d.clarUp === 'object' ? d.clarUp : {};
     s.clarUp = { sponge: Math.floor(num(up.sponge, 0, 5, 0)), gloves: Math.floor(num(up.gloves, 0, 5, 0)), hand: Math.floor(num(up.hand, 0, 5, 0)) };
     s.sound = d.sound !== false;
@@ -141,7 +142,7 @@
   $('#name').textContent = D.name;
 
   const bubble = $('#bubble');
-  let bubbleT = 0, sayCooldown = 0, bubbleHalf = 0;
+  let bubbleT = 0, sayCooldown = 0, bubbleHalf = 0, bubbleTall = 0;
   function say(key, force) {
     if (!force && sayCooldown > 0) return;
     const list = D.lines[key];
@@ -234,6 +235,17 @@
   function muteLabel() { muteBtn.textContent = S.sound ? '🔊' : '🔇'; }
   muteBtn.addEventListener('click', () => { S.sound = !S.sound; SFX.setOn(S.sound); muteLabel(); save(); });
   muteLabel();
+  // tela cheia (botão no topo); some se o navegador/iframe não permitir
+  const fsBtn = $('#fullscreen'), docEl = document.documentElement;
+  const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  if (!(docEl.requestFullscreen || docEl.webkitRequestFullscreen) || document.fullscreenEnabled === false) fsBtn.hidden = true;
+  fsBtn.addEventListener('click', () => {
+    try {
+      if (fsOn()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else { const r = (docEl.requestFullscreen || docEl.webkitRequestFullscreen).call(docEl); if (r && r.catch) r.catch(() => toast('Tela cheia bloqueada pelo navegador.')); }
+    } catch (e) { toast('Tela cheia bloqueada pelo navegador.'); }
+  });
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fsBtn.textContent = fsOn() ? '🗗' : '⛶'; });
 
   /* ---- música em loop agendada com antecedência (batida exata) + callbacks visuais por batida ---- */
   const CHORDS = [[220, 261.6, 329.6], [174.6, 220, 261.6], [261.6, 329.6, 392], [196, 246.9, 293.7]]; // Am F C G
@@ -460,9 +472,11 @@
         case 'c_legB': L = local(px, py, sw * 0.12 * amt, 1, 1, 0, 0); break;
         // sentada (Sala): o tronco sobe ao levantar; coxas giram para baixo e canelas ficam na vertical
         case 's_torso': L = local(px, py, SA.lean, 1, 1 + breath * 0.01, SA.sx, -SA.lift * 34); break;
-        case 's_thighF': case 's_thighB': L = local(px, py, SA.lift * 0.6 + SA.hip, 1, 1, 0, 0); break;
+        case 's_thighF': L = local(px, py, SA.lift * 0.6 + SA.hip, 1, 1, 0, 0); break;
+        // perna esquerda dela (de trás): ao subir, fecha para perto da outra (sem vão entre as pernas)
+        case 's_thighB': L = local(px, py, SA.lift * 0.78 + SA.hip, 1, 1, -SA.lift * 7, 0); break;
         case 's_legF': L = local(px, py, -SA.lift * 0.6 - SA.hip - SA.lean + Math.sin(SA.legT) * 0.08, 1, 1, 0, 0); break;
-        case 's_legB': L = local(px, py, -SA.lift * 0.6 - SA.hip - SA.lean - Math.sin(SA.legT + 1) * 0.06, 1, 1, 0, 0); break;
+        case 's_legB': L = local(px, py, -SA.lift * 0.78 - SA.hip - SA.lean - Math.sin(SA.legT + 1) * 0.06, 1, 1, 0, 0); break;
         case 's_head': L = local(px, py, SP.head.x - SA.lean * 0.6 + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
         case 's_armF': L = local(px, py, Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.25, 1, 1, 0, 0); break;
         case 's_armB': L = local(px, py, -Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.2, 1, 1, 0, 0); break;
@@ -580,6 +594,7 @@
 
   /* ===================== PARTÍCULAS (canvas 2D por cima) ===================== */
   const fx = $('#fx'), ctx = fx.getContext('2d');
+  const pback = $('#pback'), pctx = pback.getContext('2d'); // atrás dela: cilindro do parceiro
   const bg = $('#bg'), bctx = bg.getContext('2d');
   const POOL = Array.from({ length: 96 }, () => ({ on: false }));
   function spawn(kind, x, y, vx, vy, life) {
@@ -637,7 +652,7 @@
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     canvas.style.left = Math.round((sw - w) / 2) + 'px'; canvas.style.top = (sh - h) + 'px';
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    for (const c of [fx, bg]) {
+    for (const c of [fx, bg, pback]) {
       c.style.width = sw + 'px'; c.style.height = sh + 'px'; c.style.left = '0'; c.style.top = '0';
       c.width = Math.round(sw * dpr); c.height = Math.round(sh * dpr);
     }
@@ -707,7 +722,13 @@
     if (R.mode === 'sala' && R.view === 'sit' && drag.moved) { // arrastar para cima = levantar ela do sofá
       const SA = R.sala;
       if (!SA.held) { SA.held = true; SA.auto = -1; salaLabel(); say(S.level >= D.shyLevel ? 'salaLift' : 'salaAnnoyed'); }
-      SA.lift = clamp((drag.sy - w.y) / 40, 0, 1); SA.vy = 0;
+      const nl = clamp((drag.sy - w.y) / 40, 0, 1), tNow = performance.now();
+      const vDown = (SA.lift - nl) / Math.max(0.008, (tNow - (SA.heldT || tNow)) / 1000); // descendo rápido = quica no sofá
+      if (nl <= 0.02 && SA.lift > 0.02 && vDown > 0.8) {
+        salaImpact(Math.min(vDown * 0.8, 5));
+        if (Math.random() < 0.3) { if (S.level >= D.shyLevel) say('salaDrop'); else say('salaAnnoyed'); }
+      }
+      SA.heldT = tNow; SA.lift = nl; SA.vy = 0;
       return;
     }
     if (R.mode === 'bath') { // esfregar = espuma + higiene
@@ -990,6 +1011,7 @@
   $('#actions').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const act = b.dataset.act;
+    if (!GAME) { panel.hidden = true; mapEl.hidden = true; } // um menu de cada vez: o anterior fecha
     if (S.fainted && act !== 'sleep') return toast('Ela desmaiou! Toque nela para ajudar.');
     if (act === 'map') return openMap();
     if (act === 'sala') {
@@ -1030,6 +1052,7 @@
   /* ===================== PAINEL (menu de jogos / resultado) ===================== */
   const panel = $('#panel');
   function showPanel(title, lines, buttons) {
+    mapEl.hidden = true; tray.hidden = true;
     panel.replaceChildren();
     const box = document.createElement('div');
     const h = document.createElement('h2'); h.textContent = title; box.appendChild(h);
@@ -1062,6 +1085,47 @@
   const gquit = $('#gquit');
   gquit.addEventListener('pointerdown', (e) => e.stopPropagation()); // não conta como toque no jogo
   gquit.addEventListener('click', () => GAME && GAME.finish(true));
+  /* ---- parceiro opcional (game/partner.js): 👤 alterna desligado / silhueta / cilindro ---- */
+  const gpartner = $('#gpartner'), PT = window.MoaPartner;
+  gpartner.addEventListener('pointerdown', (e) => e.stopPropagation());
+  gpartner.addEventListener('click', () => { S.partner = (S.partner + 1) % 3; partnerLabel(); toast('Parceiro: ' + PT.NAMES[S.partner]); save(); });
+  function partnerLabel() { gpartner.classList.toggle('on', S.partner > 0); gpartner.textContent = ['👤', '🕺', '🧪'][S.partner]; }
+  partnerLabel();
+  const PTS = { ph: 0, d: 0, peak: false, drawn: false };
+  function hipPoint() { // centro dos glúteos na vista atual (tela); sem glúteo, topo das coxas
+    const v = curView(); let n = 0, x = 0, y = 0;
+    for (const want of [['glute_l', 'glute_r'], ['thigh_l', 'thigh_r']]) {
+      for (const p of v.parts) for (const w of p.warps) {
+        if (!want.includes(w.key) || !w.cx) continue;
+        apply(p.M, w.cx, w.cy - (want[0] === 'thigh_l' ? w.ry * 0.7 : 0), tmp, 0); x += tmp[0]; y += tmp[1]; n++;
+      }
+      if (n) break;
+    }
+    if (!n) { x = RIG.world[0] / 2; y = RIG.world[1] * 0.55; n = 1; }
+    return camPt(x / n, y / n);
+  }
+  function partnerStep(dt) { // ritmo próprio; no encosto, os glúteos dela reagem
+    if (!PT || !S.partner || !GAME) { if (PTS.drawn) { pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, pback.width, pback.height); PTS.drawn = false; } return; }
+    PTS.ph += dt * Math.PI * 2 * 1.3;
+    PTS.d = Math.pow((1 - Math.cos(PTS.ph)) / 2, 1.5);
+    if (PTS.d > 0.92 && !PTS.peak) {
+      PTS.peak = true;
+      for (const k of ['glute_l', 'glute_r']) SP[k].kick((Math.random() - 0.5) * 30, 70);
+      bounce(0.6);
+    } else if (PTS.d < 0.5) PTS.peak = false;
+  }
+  function partnerDraw(front) {
+    if (!PT || !S.partner || !GAME) return;
+    const h = hipPoint(), size = cssRect.h * R.cam.s * 0.62, d = fxScale;
+    // vista de costas: ele fica entre ela e a câmera (na frente); de frente/lado: atrás dela
+    const seenFromBack = /^(back|clarise|camila_mina|camila_cortina)/.test(R.view);
+    if (!front) { pctx.setTransform(d, 0, 0, d, 0, 0); pctx.clearRect(0, 0, SW, SH); PTS.drawn = true; }
+    if (!front && S.partner === 2) PT.cylinder(pctx, h.x, h.y, size * 1.4, PTS.d);
+    if (S.partner === 1 && front === seenFromBack) {
+      const c = front ? ctx : pctx; c.setTransform(d, 0, 0, d, 0, 0);
+      PT.man(c, h.x, h.y, size, PTS.d, false, front ? 0.38 : 0.75); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+  }
   function startGame(kind) {
     if (S.energia < D.games.minEnergy) { say('tooTired', true); return; }
     if (S.fainted || S.sleeping) return;
@@ -1530,7 +1594,7 @@
         if (G.key !== null) ctx.fillText('🗝️', G.key * d, (fy - 14) * d);
         if (G.door) ctx.fillText('🚪', (maxX() + 6) * d, (fy - 30) * d);
         if (G.phase === 'warn') { ctx.font = `bold ${20 * d}px system-ui, sans-serif`; ctx.fillStyle = '#ff5c7a'; ctx.fillText('👀 Esconda-se atrás das caixas!', (SW / 2) * d, SH * 0.34 * d); }
-        else if (G.tip > 0) { ctx.font = `bold ${15 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText('Segure à esquerda ou à direita para rastejar', (SW / 2) * d, SH * 0.34 * d); }
+        else if (G.tip > 0) { ctx.font = `bold ${15 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText('Segure à esquerda ou à direita para rastejar', (SW / 2) * d, SH * 0.34 * d, SW * 0.94 * d); }
         if (G.flash > 0) { ctx.fillStyle = `rgba(255,40,60,${G.flash})`; ctx.fillRect(0, 0, fx.width, fx.height); }
       },
       down(e) { const c = clientToCss(e.clientX, e.clientY); G.dir = c.x < SW / 2 ? -1 : 1; stage.setPointerCapture(e.pointerId); },
@@ -1869,7 +1933,7 @@
   function openMap() {
     if (S.sleeping) return toast('Ela está dormindo');
     if (S.fainted) return;
-    exitSala(); tray.hidden = true; SFX.play('ui');
+    exitSala(); tray.hidden = true; panel.hidden = true; SFX.play('ui');
     const mine = mapEl.querySelector('.place.mine'), cam = mapEl.querySelector('.place.cam');
     cam.hidden = !S.camRescued; // a casa dela aparece depois do resgate
     mine.disabled = S.camRescued; // a mina fica para outra personagem (em breve)
@@ -2531,10 +2595,13 @@
   }
 
   /* ===================== LOOP ===================== */
-  let last = 0, acc = 0, needT = 0, saveT = 0, idleT = 12;
+  let last = 0, acc = 0, needT = 0, saveT = 0, idleT = 12, gameBox = false;
   const STEP = 1 / 120;
   function frame(now) {
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    if (!!GAME !== gameBox) { // minigames foram feitos em pé: na tela deitada usam uma área em pé no centro
+      gameBox = !!GAME; document.body.classList.toggle('gamebox', gameBox); layout();
+    }
     if (LAB && LAB.active) { // laboratório na tela: só ele desenha (o resto pausa, menos as necessidades)
       LAB.frame(dt);
       needT += dt; if (needT >= 1) { applyNeeds(needT / 3600); needT = 0; hud(); }
@@ -2576,8 +2643,18 @@
       bubbleT -= dt;
       if (bubbleT <= 0) bubble.hidden = true;
       else { const h = headPoint(); const c = worldToCss(h.x, h.y);
-        if (!bubbleHalf) { bubble.style.left = '0px'; bubbleHalf = Math.min(SW / 2, bubble.offsetWidth / 2 + 6); } // largura sem o limite da borda direita // mede 1x por fala (sem layout a cada quadro)
-        bubble.style.left = clamp(c.x, bubbleHalf, SW - bubbleHalf) + 'px'; bubble.style.top = clamp(c.y, 50, SH - 40) + 'px'; }
+        // ao lado do rosto (não cobre a cara): direita se couber, senão esquerda
+        if (!bubbleHalf) { bubble.style.left = '0px'; bubble.className = 'side-r'; bubbleHalf = Math.min(SW * 0.7, bubble.offsetWidth + 4); bubbleTall = bubble.offsetHeight; }
+        const off = (46 / RIG.world[0]) * cssRect.w * R.cam.s, cy = c.y + (28 / RIG.world[1]) * cssRect.h * R.cam.s;
+        const fitR = c.x + off + bubbleHalf <= SW, fitL = c.x - off - bubbleHalf >= 0;
+        if (!fitR && !fitL) { // tela estreita: acima da cabeça, como antes
+          bubble.className = ''; const hw = Math.min(SW / 2, bubbleHalf / 2 + 2);
+          bubble.style.left = clamp(c.x, hw, SW - hw) + 'px'; bubble.style.top = clamp(c.y, (GAME ? 56 : 8) + bubbleTall, SH - 40) + 'px';
+        } else {
+          bubble.className = fitR ? 'side-r' : 'side-l';
+          bubble.style.left = (fitR ? c.x + off : c.x - off) + 'px';
+          bubble.style.top = clamp(cy, 40, SH - 30) + 'px';
+        } }
     }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.hidden = true; }
 
@@ -2600,6 +2677,7 @@
     draw();
     drawCharge();
     if (GAME) GAME.drawFront();
+    partnerStep(dt); partnerDraw(false); partnerDraw(true);
     stepParticles(dt);
     raf = requestAnimationFrame(frame);
   }
