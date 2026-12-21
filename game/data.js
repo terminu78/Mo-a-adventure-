@@ -43,6 +43,26 @@ window.MOA_DATA = Object.freeze({
     ],
   },
 
+  // Clarise (casa no Mapa): minigame da louça. Números de balanceamento aqui.
+  // goal = pratos; washRate = pratos/s; energyDrain = cansaço dela por s; stamina = seu fôlego
+  clarise: {
+    goal: 30, washRate: 0.4, energyDrain: 2.2, distract: 0.3,
+    slapCost: [5, 14], staminaRegen: 6, slapPts: [4, 22],
+    crit: { chance: 0.06, fullChance: 0.25, perLevel: 0.05, mult: 3 },
+    calm: { slaps: 6, window: 2, pause: 1.6 }, // tapas demais em pouco tempo: ela pede calma e você espera
+    upgrades: [
+      { id: 'sponge', icon: '🧽', name: 'Esponja turbo', desc: '+25% velocidade de lavar', base: 40, max: 5 },
+      { id: 'gloves', icon: '🧤', name: 'Luvas macias', desc: '-12% cansaço dela', base: 50, max: 5 },
+      { id: 'hand', icon: '✋', name: 'Mão firme', desc: '+5% crítico, +20% fôlego', base: 60, max: 5 },
+    ],
+    coffee: { cost: 30, energy: 35 },
+    skills: {
+      bounce: { icon: '🍑', name: 'Bouncing ass', cd: 12, dur: 2.6, stamina: 45 },  // recupera seu fôlego
+      grind: { icon: '🫂', name: 'Encoxada', cd: 16, dur: 4, mult: 2.5 },          // ela lava mais rápido
+      hump: { icon: '💞', name: 'Humping', cd: 22, dur: 3, energy: 40 },           // recupera a energia dela
+    },
+  },
+
   lines: {
     hello: ['Oi! Senti sua falta.', 'Você voltou!', 'Pronto pra outra aventura?'],
     pat: ['Hehe~ gosto disso.', 'Continua...', 'Que carinho bom!', 'Hmm~'],
@@ -122,6 +142,24 @@ window.MOA_DATA = Object.freeze({
     hideDoor: ['Achei todas! A porta, rápido!'],
     hideWin: ['Escapamos! Meu coração tá a mil!'],
     tooTired: ['Tô cansada demais pra brincar...', 'Preciso descansar antes.'],
+    // Clarise
+    k_hello: ['Oi, vizinho! Entra, a casa é sua~', 'Ah, você! Chegou na hora certa.', 'Hehe, sentiu saudade?'],
+    k_touch: ['Ei, ei! Aqui não, mocinho~', 'Guarda isso pra pia, hein?', 'Hihi, apressadinho.'],
+    k_dare: ['Tô com uma pilha de louça... aposto que você não me distrai!'],
+    k_start: ['Vai, tenta me distrair~', 'Valendo! Não vou parar de lavar, hein?'],
+    k_slap: ['Ai! Hehe~', 'Ei! Assim eu derrubo o prato!', 'Hmm, gostei dessa.', 'Atrevido~'],
+    k_crit: ['AI! Essa foi forte!', 'Uau!! Quase quebro um copo!', 'Nossa... de novo!'],
+    k_calm: ['Calma, calma! Deixa eu respirar~', 'Ei, devagar! Uma de cada vez.'],
+    k_bounce: ['Olha isso aqui~', 'Gostou do rebolado?', 'Recarrega aí, vai~'],
+    k_grind: ['Hmm, assim eu lavo rapidinho~', 'Fica aí atrás... isso~'],
+    k_hump: ['Ai, assim me anima!', 'Hehe... energia renovada~'],
+    k_tired: ['Ufa... tô ficando cansada...'],
+    k_coffee: ['Café! Você é um anjo~'],
+    k_lose: ['Cansei... termino amanhã, tá?', 'Ai ai, essa louça ganhou de mim.'],
+    k_win: ['Terminei! Tudo brilhando~', 'Pronto! Louça limpinha!'],
+    k_ask: ['Terminei... e sabe o que eu queria agora? Vem cá e me encoxa um pouquinho, vai~'],
+    k_after: ['Hmm... isso foi bom. Volta amanhã?', 'Agora sim, mereci~'],
+    k_bye: ['Volta logo, hein?', 'Tchauzinho~'],
     levelUp: ['Acho que tô gostando de você...', 'A gente tá ficando mais próximos!'],
   },
 });

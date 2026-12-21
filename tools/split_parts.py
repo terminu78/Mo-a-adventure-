@@ -282,7 +282,7 @@ def shrink(img, hard):
     return small
 
 
-def pack(images, width=512, pad=2):
+def pack(images, width=1024, pad=2):
     """Empacotamento simples em prateleiras."""
     x = y = shelf = 0
     pos = {}
@@ -292,7 +292,7 @@ def pack(images, width=512, pad=2):
         pos[name] = (x, y)
         x += im.width + pad
         shelf = max(shelf, im.height)
-    h = 1 << (y + shelf).bit_length()  # potência de 2 (compatível com GPUs antigas)
+    h = (y + shelf + 7) // 8 * 8  # sem potência de 2: WebGL1 aceita com CLAMP + NEAREST sem mipmap (menos memória de vídeo)
     atlas = Image.new("RGBA", (width, h), (0, 0, 0, 0))
     for name, im in images.items():
         atlas.paste(im, pos[name])
@@ -424,6 +424,21 @@ def main(front, blink, sleep, out):
     small["monster"] = make_monster()
     small["boyfriend"] = make_boyfriend()
     small["boyfriend_sit"] = make_boyfriend_sit()
+    # Clarise: modelo por peças (de costas, em pé) e a cena da pia (figura com física + parede)
+    import clarise_rig, clarise_assets
+    clar = clarise_rig.build(0.4)
+    for cp in clar:
+        small[cp["name"]] = cp["img"]
+    k_fig, k_wall = clarise_assets.make()
+    KW = 252  # largura do mundo
+    kk = KW / k_fig.width
+    def shrink_k(im, hard=True):
+        im = im.resize((KW, round(im.height * kk)), Image.BOX)
+        a = np.asarray(im).copy()
+        if hard: a[..., 3] = np.where(a[..., 3] >= 128, 255, 0)
+        return Image.fromarray(a)
+    small["v_clarise"] = shrink_k(k_fig)
+    small["clarise_wall"] = shrink_k(k_wall)
 
     atlas, pos = pack(small)
     atlas.save(out / "atlas.png", optimize=True)
@@ -447,7 +462,7 @@ def main(front, blink, sleep, out):
                           pivot=[round(x + rp["pivot"][0], 2), round(y + rp["pivot"][1], 2)]))
     world = [maxx + MARGIN, maxy + MARGIN]
     sprites = {k: dict(u=pos[k][0], v=pos[k][1], w=small[k].width, h=small[k].height)
-               for k in ("head_blink", "sleep", "blush", "monster", "boyfriend", "boyfriend_sit")}
+               for k in ("head_blink", "sleep", "blush", "monster", "boyfriend", "boyfriend_sit", "clarise_wall")}
     sprites["monster"]["eyes"] = MONSTER_EYES
     sprites["blush"].update(x=round(blush_xy[0] - ox, 2), y=round(blush_xy[1] - oy, 2))
     feet = world[1] - MARGIN
@@ -496,6 +511,18 @@ def main(front, blink, sleep, out):
         return dict(parts=cparts, head=[head["x"] + head["w"] / 2, head["y"]], zones={})
     views["crawl_c"] = place(crawl, "c_head")
     views["sit"] = place(sit, "s_head", -20)  # um pouco à esquerda: as pernas vão para a direita
+    views["clarise_pe"] = place(clar, "k_head")
+    # pia: figura apoiada no chão, mesma posição do fundo (parede) desenhado no canvas 2D
+    fw, fh = small["v_clarise"].size
+    fx0, fy0 = (world[0] - fw) / 2, feet - fh
+    sprites["clarise_wall"].update(x=fx0, y=fy0)
+    kw = [dict(key=w["key"], cx=round(fx0 + w["cx"] * kk, 2), cy=round(fy0 + w["cy"] * kk, 2),
+               rx=round(w["rx"] * kk, 2), ry=round(w["ry"] * kk, 2)) for w in clarise_assets.WARPS]
+    views["clarise"] = dict(parts=[dict(name="clarise", z=0, parent=None, x=fx0, y=fy0, w=fw, h=fh,
+                                        u=pos["v_clarise"][0], v=pos["v_clarise"][1], grid=[14, 14], warps=kw,
+                                        pivot=[fx0 + fw * 0.55, fy0 + fh])],
+                            head=[round(fx0 + clarise_assets.SINK[0] * kk, 2), round(fy0 + clarise_assets.SINK[1] * kk, 2)],
+                            zones={}, sink=[round(fx0 + clarise_assets.SINK[0] * kk, 2), round(fy0 + clarise_assets.SINK[1] * kk, 2)])
     rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites, views=views,
                anchors=dict(mouth=[ANCHORS["mouth"][0] / SCALE - ox, ANCHORS["mouth"][1] / SCALE - oy]))
     (out / "rig.json").write_text(json.dumps(rig, indent=1))

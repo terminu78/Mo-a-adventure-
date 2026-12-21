@@ -20,7 +20,8 @@
   const SALT = 'moa|v1|';
   const NEEDS = ['fome', 'higiene', 'energia', 'humor'];
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
-    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0 };
+    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
+    clarPts: 0, clarBest: 0, clarWon: false, clarUp: { sponge: 0, gloves: 0, hand: 0 } };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -30,6 +31,7 @@
   const num = (v, a, b, def) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : def);
   function sanitize(d) {
     const s = Object.assign({}, DEFAULT, { t: Date.now() });
+    s.clarUp = Object.assign({}, DEFAULT.clarUp); // cópia: compras não mexem no padrão
     if (!d || typeof d !== 'object') return s;
     for (const k of NEEDS) s[k] = num(d[k], 0, 100, DEFAULT[k]);
     s.xp = num(d.xp, 0, 1e6, 0);
@@ -41,6 +43,11 @@
     s.bestHide = Math.floor(num(d.bestHide, 0, 1e7, 0));
     s.bestCouple = Math.floor(num(d.bestCouple, 0, 1e7, 0));
     s.karma = num(d.karma, -100, 100, 0);
+    s.clarPts = Math.floor(num(d.clarPts, 0, 1e7, 0));
+    s.clarBest = Math.floor(num(d.clarBest, 0, 1e7, 0));
+    s.clarWon = d.clarWon === true;
+    const up = d.clarUp && typeof d.clarUp === 'object' ? d.clarUp : {};
+    s.clarUp = { sponge: Math.floor(num(up.sponge, 0, 5, 0)), gloves: Math.floor(num(up.gloves, 0, 5, 0)), hand: Math.floor(num(up.hand, 0, 5, 0)) };
     s.sound = d.sound !== false;
     s.adult = d.adult === true;
     s.sleeping = d.sleeping === true;
@@ -113,12 +120,13 @@
   $('#name').textContent = D.name;
 
   const bubble = $('#bubble');
-  let bubbleT = 0, sayCooldown = 0;
+  let bubbleT = 0, sayCooldown = 0, bubbleHalf = 0;
   function say(key, force) {
     if (!force && sayCooldown > 0) return;
     const list = D.lines[key];
     if (!list) return;
     bubble.textContent = pick(list); // textContent: nunca interpreta HTML
+    bubbleHalf = 0;
     bubble.hidden = false;
     bubbleT = 2.8; sayCooldown = 1.2;
   }
@@ -310,6 +318,8 @@
     cam: { s: 1, x: 0, y: 0, lean: 0, fx: 1 }, crawlPh: 0, crawlAmt: 0, help: 0, viewT: 0, viewBack: null,
     // Sala (sentada no sofá): lift 0 = sentada, 1 = levantada; hip/lean/sx = rebolado
     sala: { lift: 0, vy: 0, held: false, auto: -1, autoT: 0, hip: 0, lean: 0, sx: 0, squash: 0, legT: 0 },
+    // Clarise: scrub = esfregar (fase), sx/dy = deslocamento, squash = apertada (encoxada), wave = aceno
+    ck: { scrub: 0, wash: 0, sx: 0, dy: 0, squash: 0, wave: 1 },
   };
   function bounce(v) { SP.body.kick(0, v * 25); }
 
@@ -407,7 +417,7 @@
     const breath = Math.sin(R.t * 1.8);
     const root = local(cx, feetY, cam.lean, cam.s * (1 - squash * 0.4) * cam.fx, cam.s * (1 + squash), cam.x, cam.y);
     const ph = R.crawlPh, amt = R.crawlAmt, sw = Math.sin(ph); // marcha ao rastejar
-    const SA = R.sala;
+    const SA = R.sala, K = R.ck;
     for (const p of view.order) { // pais antes dos filhos
       const [px, py] = p.pivot;
       let L;
@@ -435,6 +445,14 @@
         case 's_armF': L = local(px, py, Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.25, 1, 1, 0, 0); break;
         case 's_armB': L = local(px, py, -Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.2, 1, 1, 0, 0); break;
         case 'c_head': L = local(px, py, SP.head.x + Math.sin(ph * 2 + 1) * 0.04 * amt + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
+        // Clarise na pia (desenho inteiro): só o quadril mexe (esfregando, empurrada, quicando)
+        case 'clarise': L = local(px, py, Math.sin(K.scrub) * 0.006 * K.wash, 1 + K.squash * 0.025, 1 - K.squash * 0.035 + breath * 0.004, K.sx, K.dy); break;
+        // Clarise em pé (peças): acena, rebola de leve
+        case 'k_hip': L = local(px, py, Math.sin(R.t * 1.3) * 0.02, 1, 1 + breath * 0.006, Math.sin(R.t * 1.3) * 1.5, 0); break;
+        case 'k_torso': L = local(px, py, -Math.sin(R.t * 1.3) * 0.02, 1, 1 + breath * 0.01, 0, 0); break;
+        case 'k_head': L = local(px, py, SP.head.x + Math.sin(R.t * 0.9) * 0.03, 1, 1, 0, 0); break;
+        case 'k_armL': L = local(px, py, Math.sin(R.t * 7) * 0.12 * K.wave, 1, 1, 0, 0); break;
+        case 'k_armR': L = local(px, py, Math.sin(R.t * 1.3) * 0.03, 1, 1, 0, 0); break;
         default: L = mat(1, 0, 0, 1, 0, 0);
       }
       const parent = p.parent ? byName[p.parent].M : root;
@@ -546,7 +564,7 @@
     const c = worldToCss(wx, wy);
     for (let i = 0; i < n; i++) spawn(kind, c.x, c.y, (Math.random() - 0.5) * 120, -60 - Math.random() * 90, 1 + Math.random() * 0.6);
   }
-  const GLYPH = { kiss: '💋', ghost: '👻', note: '🎵', heart: '❤️', anger: '💢', sparkle: '✨', z: '💤', dizzy: '💫', hand: '✋', pow: '💥', crumb: '' };
+  const GLYPH = { plate: '🍽️', coin: '🪙', bubble: '🫧', kiss: '💋', ghost: '👻', note: '🎵', heart: '❤️', anger: '💢', sparkle: '✨', z: '💤', dizzy: '💫', hand: '✋', pow: '💥', crumb: '' };
   function stepParticles(dt) {
     const dpr = fxScale;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -635,7 +653,7 @@
 
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
-    if (!RIG || !$('#gate').hidden || !$('#panel').hidden) return;
+    if (!RIG || !$('#gate').hidden || !$('#panel').hidden || !$('#map').hidden) return;
     if (GAME) return GAME.down(e);
     const w = clientToWorld(e.clientX, e.clientY);
     const hit = hitTest(w.x, w.y);
@@ -928,7 +946,7 @@
 
   function setRoom(m) {
     R.mode = m;
-    stage.className = m === 'bath' ? 'bath' : m === 'run' ? 'run' : m === 'sala' ? 'sala' : 'room';
+    stage.className = ['bath', 'run', 'sala', 'kitchen', 'sink'].includes(m) ? m : 'room';
     salaBar.hidden = m !== 'sala';
     if (S.sleeping) stage.classList.add('night');
     document.querySelectorAll('#actions button').forEach((b) => b.classList.toggle('on',
@@ -939,6 +957,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const act = b.dataset.act;
     if (S.fainted && act !== 'sleep') return toast('Ela desmaiou! Toque nela para ajudar.');
+    if (act === 'map') return openMap();
     if (act === 'sala') {
       if (S.sleeping) return toast('Ela está dormindo');
       return R.mode === 'sala' ? exitSala() : enterSala();
@@ -1806,6 +1825,306 @@
     showPanel('Interagir', [`Bondade: ${Math.round(S.karma)}  ·  Nível ${S.level}  ·  Humor ${Math.round(S.humor)}`], btns);
   }
 
+  /* ===================== MAPA E CASA DA CLARISE ===================== */
+  // Clarise é uma personagem adulta nova (vizinha). Ela mesma propõe o desafio da louça, pode pedir
+  // calma (você espera) e, depois da primeira vitória, ela pede a encoxada: só então Encoxada e
+  // Humping viram habilidades do minigame.
+  const mapEl = $('#map'), clarbar = $('#clarbar'), KC = D.clarise;
+  mapEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  clarbar.addEventListener('pointerdown', (e) => e.stopPropagation()); // botão não conta como tapa
+  function openMap() {
+    if (S.sleeping) return toast('Ela está dormindo');
+    if (S.fainted) return;
+    exitSala(); tray.hidden = true; mapEl.hidden = false; SFX.play('ui');
+  }
+  mapEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    mapEl.hidden = true; SFX.play('ui');
+    if (b.dataset.place === 'clarise') enterClarise();
+  });
+  function clarHud(text) { gscore.textContent = text; glives.textContent = ''; }
+  function camReset() { R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; }
+  function enterClarise() {
+    exitSala(); tray.hidden = true; $('#actions').hidden = true; ghud.hidden = false;
+    GAME = houseScene(false);
+  }
+  function leaveClarise() {
+    GAME = null; ghud.hidden = true; clarbar.hidden = true; panel.hidden = true; $('#actions').hidden = false;
+    camReset(); bctx.clearRect(0, 0, bg.width, bg.height);
+    setView('front'); setRoom('room'); save(); say('hello', true);
+  }
+  // parede com a janela da cozinha (fundo parado, acompanha a câmera)
+  function drawWall() {
+    const c = bctx, d = fxScale, sp = RIG.sprites.clarise_wall;
+    c.clearRect(0, 0, bg.width, bg.height);
+    if (!ATLAS_IMG) return;
+    const p0 = camPt(sp.x, sp.y), p1 = camPt(sp.x + sp.w, sp.y + sp.h);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(ATLAS_IMG, sp.u, sp.v, sp.w, sp.h, p0.x * d, p0.y * d, (p1.x - p0.x) * d, (p1.y - p0.y) * d);
+  }
+  function houseScene(quiet) {
+    setView('clarise_pe'); setRoom('kitchen'); camReset(); bctx.clearRect(0, 0, bg.width, bg.height);
+    R.ck.wave = 1; R.ck.wash = 0; R.ck.squash = 0; clarHud('🪙 ' + S.clarPts);
+    if (!quiet) say('k_hello', true);
+    let t = 0, menuT = quiet ? 0 : 1.4;
+    return Object.assign({}, sceneBase, {
+      update(dt) {
+        t += dt; R.ck.wave = Math.max(0, 1 - t / 2.5);
+        if (menuT > 0 && (menuT -= dt) <= 0) houseMenu();
+      },
+      down(e) { // toque nela em casa: só reação brincalhona
+        const w = clientToWorld(e.clientX, e.clientY), hit = hitTest(w.x, w.y); if (!hit) return;
+        const z = zoneOf(hit);
+        if (JIGGLE[z]) { SP[z].boost(3); SP[z].kick((Math.random() - 0.5) * 60, 160); say('k_touch'); SFX.play('huh'); }
+        else { SP.head.kick(0.6, 0); R.ck.wave = 1; t = 0; say('k_hello'); SFX.play('pat'); }
+      },
+      finish() { say('k_bye', true); leaveClarise(); },
+    });
+  }
+  function houseMenu() {
+    clarHud('🪙 ' + S.clarPts);
+    showPanel('Casa da Clarise', [`🪙 ${S.clarPts} pontos · recorde ${S.clarBest}`], [
+      ['🍽️ Louça (minigame)', dareMenu, 'good'],
+      ['🛒 Loja de upgrades', () => shopMenu(houseMenu)],
+      ['🗺️ Voltar ao mapa', () => { leaveClarise(); openMap(); }, 'ghost'],
+    ]);
+  }
+  function dareMenu() {
+    say('k_dare', true);
+    showPanel('Desafio da Clarise', ['"Tô com uma pilha de louça... aposto que você não me distrai!"',
+      'Toque e segure na bunda dela: quanto mais tempo, mais forte o tapa (e mais chance de crítico).',
+      'Se ela pedir calma, espere. Se ela cansar antes da louça acabar, você perde.'],
+    [['Topo! 😏', () => { GAME = sinkGame(); }, 'good'], ['Agora não', houseMenu, 'ghost']]);
+  }
+  const upCost = (u) => Math.round(u.base * Math.pow(S.clarUp[u.id] + 1, 1.6));
+  function buy(u) {
+    const c = upCost(u);
+    if (S.clarPts < c || S.clarUp[u.id] >= u.max) return;
+    S.clarPts -= c; S.clarUp[u.id]++; SFX.play('coin'); save(); clarHud('🪙 ' + S.clarPts);
+  }
+  function shopMenu(back) {
+    const btns = KC.upgrades.map((u) => {
+      const lv = S.clarUp[u.id], max = lv >= u.max, c = upCost(u);
+      return [max ? `${u.icon} ${u.name} — máximo` : `${u.icon} ${u.name} nv ${lv} → ${lv + 1} · ${c} 🪙`,
+        () => { buy(u); shopMenu(back); }, 'good', max || S.clarPts < c];
+    });
+    btns.push(['Voltar', back, 'ghost']);
+    showPanel('Loja', [`🪙 ${S.clarPts}`, ...KC.upgrades.map((u) => `${u.icon} ${u.desc}`)], btns);
+  }
+
+  // efeitos das habilidades no quadril (compartilhado com a cena do pedido)
+  function skillBeat(kind, side) {
+    const K = R.ck;
+    if (kind === 'bounce') { // rebolado: as bandas sobem alternadas
+      SP.glute_l.boost(5); SP.glute_r.boost(5);
+      SP.glute_l.kick(side * 90, -330); SP.glute_r.kick(-side * 90, -260);
+      SP.thigh_l.kick(0, -110); SP.thigh_r.kick(0, -110); K.dy = -4; K.sx = side * 2; SFX.play('tap');
+    } else if (kind === 'grind') { // encoxada: ela fica apertada e o quadril balança devagar
+      SP.glute_l.boost(3); SP.glute_r.boost(3); SP.glute_l.kick(0, -150); SP.glute_r.kick(0, -150);
+      if (Math.random() < 0.3) SFX.play('sigh');
+    } else { // humping: impulso forte e ritmado
+      SP.glute_l.boost(4.5); SP.glute_r.boost(4.5); SP.glute_l.kick(0, -320); SP.glute_r.kick(0, -300);
+      SP.thigh_l.kick(0, -90); SP.thigh_r.kick(0, -90); K.dy = 3; K.squash = Math.max(K.squash, 0.8);
+      if (Math.random() < 0.3) SFX.play('sigh');
+    }
+    if (Math.random() < 0.5) { const c = worldToCss(RIG.world[0] * (0.45 + Math.random() * 0.3), RIG.world[1] * 0.55); spawn('heart', c.x, c.y, 0, -70, 1); }
+  }
+  function decayHip(dt, keepSquash) {
+    const K = R.ck, k = Math.min(1, dt * 8);
+    K.dy -= K.dy * k; K.sx -= K.sx * Math.min(1, dt * 3);
+    if (!keepSquash) K.squash = Math.max(0, K.squash - dt * 2);
+  }
+  const lerp2 = (ab, f) => ab[0] + (ab[1] - ab[0]) * f;
+
+  function sinkGame() {
+    setView('clarise'); setRoom('sink'); camReset();
+    const V = VIEWS.clarise, W = RIG.world, up = S.clarUp, SK = KC.skills, K = R.ck;
+    const rate = KC.washRate * (1 + 0.25 * up.sponge), drain = KC.energyDrain * (1 - 0.12 * up.gloves);
+    const regen = KC.staminaRegen * (1 + 0.2 * up.hand);
+    const camGoal = camFocus(W[0] * 0.5, W[1] * 0.6, 1.02, W[0] / 2, W[1] * 0.6);
+    const G = { dishes: 0, wash: 0, energy: 100, stamina: 100, pts: 0, hold: null, pause: 0, calmT: 0, recent: [],
+      skill: null, skillT: 0, beat: 0, side: 1, cd: { bounce: 0, grind: 0, hump: 0 }, over: false, overT: 0, won: false,
+      fb: [], tired: false, uiT: 0, labels: {} };
+    const fb = (text, color) => G.fb.push({ text, t: 1, color });
+    // barra de habilidades (DOM: botões acessíveis; texto só muda quando o número muda)
+    const skills = ['bounce'].concat(S.clarWon ? ['grind', 'hump'] : []);
+    clarbar.replaceChildren();
+    const btn = {};
+    for (const k of skills.concat(['coffee'])) { const b = document.createElement('button'); b.dataset.sk = k; clarbar.appendChild(b); btn[k] = b; }
+    if (!S.clarWon) { const b = document.createElement('button'); b.disabled = true; b.textContent = '🔒 vença 1x'; clarbar.appendChild(b); }
+    clarbar.hidden = false;
+    clarbar.onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) use(b.dataset.sk); };
+    function refreshBar() {
+      for (const k of skills) {
+        const cd = Math.ceil(G.cd[k]), txt = `${SK[k].icon} ${SK[k].name}${cd > 0 ? ' ' + cd + 's' : ''}`;
+        if (G.labels[k] !== txt) { G.labels[k] = txt; btn[k].textContent = txt; }
+        btn[k].disabled = cd > 0 || !!G.skill || G.over;
+      }
+      const ct = `☕ Café ${KC.coffee.cost}🪙`;
+      if (G.labels.coffee !== ct) { G.labels.coffee = ct; btn.coffee.textContent = ct; }
+      btn.coffee.disabled = S.clarPts < KC.coffee.cost || G.over || G.energy >= 100;
+      clarHud(`⭐ ${G.pts}  🪙 ${S.clarPts}`);
+    }
+    function use(k) {
+      if (G.over || G.skill) return;
+      if (k === 'coffee') {
+        if (S.clarPts < KC.coffee.cost) return;
+        S.clarPts -= KC.coffee.cost; G.energy = Math.min(100, G.energy + KC.coffee.energy); G.tired = false;
+        say('k_coffee', true); SFX.play('coin'); return refreshBar();
+      }
+      if (!SK[k] || G.cd[k] > 0 || ((k === 'grind' || k === 'hump') && !S.clarWon)) return;
+      G.skill = k; G.skillT = SK[k].dur; G.cd[k] = SK[k].cd; G.beat = 0; say('k_' + k, true); refreshBar();
+    }
+    function end(win) {
+      G.over = true; G.won = win; G.overT = 1.8; G.hold = null;
+      say(win ? 'k_win' : 'k_lose', true);
+      if (win) { SFX.play('coin'); burst('sparkle', 6); } else SFX.play('miss');
+      refreshBar();
+    }
+    say('k_start', true); refreshBar();
+    return {
+      update(dt) {
+        for (const f of G.fb) f.t -= dt; G.fb = G.fb.filter((f) => f.t > 0);
+        for (const k in G.cd) G.cd[k] = Math.max(0, G.cd[k] - dt);
+        camEase(camGoal, Math.min(1, dt * 3));
+        G.uiT -= dt; if (G.uiT <= 0) { G.uiT = 0.25; refreshBar(); }
+        if (G.over) { K.wash -= K.wash * Math.min(1, dt * 4); decayHip(dt); if ((G.overT -= dt) <= 0) this.finish(); return; }
+        G.calmT = Math.max(0, G.calmT - dt); G.pause = Math.max(0, G.pause - dt);
+        G.stamina = Math.min(100, G.stamina + regen * dt);
+        let mult = 1, washing = G.pause <= 0, squash = false;
+        if (G.skill) {
+          const sk = SK[G.skill]; G.skillT -= dt; G.beat -= dt;
+          if (G.skill === 'bounce') {
+            washing = false; G.stamina = Math.min(100, G.stamina + sk.stamina / sk.dur * dt);
+            if (G.beat <= 0) { G.beat = 0.2; G.side = -G.side; skillBeat('bounce', G.side); }
+          } else if (G.skill === 'grind') {
+            mult = sk.mult; squash = true; K.squash += (1 - K.squash) * Math.min(1, dt * 6); K.sx = Math.sin(R.t * 4) * 1.5;
+            if (G.beat <= 0) { G.beat = 0.6; skillBeat('grind'); }
+          } else {
+            washing = false; G.energy = Math.min(100, G.energy + sk.energy / sk.dur * dt);
+            if (G.beat <= 0) { G.beat = 0.34; skillBeat('hump'); }
+          }
+          if (G.skillT <= 0) { G.skill = null; refreshBar(); }
+        }
+        decayHip(dt, squash);
+        K.wash += ((washing ? 1 : 0) - K.wash) * Math.min(1, dt * 6);
+        if (washing) {
+          K.scrub += dt * 9 * mult;
+          G.wash += rate * mult * dt;
+          G.energy -= drain * dt * (mult > 1 ? 0.6 : 1);
+          if (Math.random() < dt * 5 * mult) { const c = worldToCss(V.sink[0] + (Math.random() - 0.5) * 30, V.sink[1]); spawn('bubble', c.x, c.y, (Math.random() - 0.5) * 30, -30, 1.2); }
+          if (G.wash >= 1) {
+            G.wash -= 1; G.dishes++;
+            const c = worldToCss(V.sink[0], V.sink[1] - 10); spawn('plate', c.x, c.y, 40, -70, 1);
+            SP.glute_l.kick(0, -40); SP.glute_r.kick(0, -40);
+          }
+        }
+        if (G.energy < 25 && !G.tired) { G.tired = true; say('k_tired', true); }
+        if (G.dishes >= KC.goal) end(true);
+        else if (G.energy <= 0) { G.energy = 0; end(false); }
+      },
+      drawBack: drawWall,
+      drawFront() {
+        const d = fxScale;
+        ctx.textBaseline = 'middle';
+        const bar = (y, label, v, col) => {
+          const x0 = SW * 0.3, w = SW * 0.6;
+          ctx.fillStyle = '#000a'; ctx.fillRect((x0 - 2) * d, (y - 2) * d, (w + 4) * d, 12 * d);
+          ctx.fillStyle = col; ctx.fillRect(x0 * d, y * d, w * clamp(v, 0, 1) * d, 8 * d);
+          ctx.font = `${11 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'right';
+          ctx.fillText(label, (x0 - 6) * d, (y + 4) * d);
+        };
+        bar(52, `🍽️ ${G.dishes}/${KC.goal}`, (G.dishes + G.wash) / KC.goal, '#7ce0f2');
+        bar(68, '💪 Clarise', G.energy / 100, G.energy < 25 ? '#ff5c7a' : '#7cf29a');
+        bar(84, '✋ Fôlego', G.stamina / 100, '#ffd35c');
+        ctx.textAlign = 'center';
+        if (G.calmT > 0) { ctx.font = `bold ${16 * d}px system-ui, sans-serif`; ctx.fillStyle = '#ffd35c'; ctx.fillText(`Calma... ${Math.ceil(G.calmT)}`, SW / 2 * d, SH * 0.25 * d); }
+        if (G.skill) { ctx.font = `bold ${18 * d}px system-ui, sans-serif`; ctx.fillStyle = '#ff8fc8'; ctx.fillText(`${SK[G.skill].icon} ${SK[G.skill].name}!`, SW / 2 * d, SH * 0.2 * d); }
+        if (G.hold) { // anel de carga: verde = carga cheia (mais chance de crítico)
+          const f = clamp((performance.now() - G.hold.t0) / 1000 / HOLD_FULL, 0.15, 1), p = clientToCss(G.hold.cx, G.hold.cy);
+          ctx.lineWidth = 4 * d; ctx.strokeStyle = f >= 1 ? '#ff4d6d' : '#ffd0e6';
+          ctx.beginPath(); ctx.arc(p.x * d, p.y * d, 28 * d, -Math.PI / 2, -Math.PI / 2 + f * 6.283); ctx.stroke();
+        }
+        ctx.font = `bold ${20 * d}px system-ui, sans-serif`;
+        for (const f of G.fb) { ctx.globalAlpha = Math.min(1, f.t * 2); ctx.fillStyle = f.color; ctx.fillText(f.text, SW / 2 * d, (SH * 0.3 - (1 - f.t) * 30) * d); }
+        ctx.globalAlpha = 1;
+      },
+      down(e) {
+        if (G.over || G.hold) return;
+        const w = clientToWorld(e.clientX, e.clientY), hit = hitTest(w.x, w.y), z = hit ? zoneOf(hit) : null;
+        if (!JIGGLE[z] || z === 'chest') return; // só quadril, bunda e coxas
+        if (G.calmT > 0) return say('k_calm');
+        G.hold = { zone: z, t0: performance.now(), cx: e.clientX, cy: e.clientY, wx: w.x, wy: w.y };
+        stage.setPointerCapture(e.pointerId);
+        SP[z].boost(2); SP[z].ty = 0;
+      },
+      move(e) { if (G.hold) { G.hold.cx = e.clientX; G.hold.cy = e.clientY; } },
+      up() {
+        const h = G.hold; G.hold = null;
+        if (!h || G.over) return;
+        const f = clamp((performance.now() - h.t0) / 1000 / HOLD_FULL, 0.15, 1), cost = lerp2(KC.slapCost, f);
+        if (G.stamina < cost) { fb('Sem fôlego!', '#ffd35c'); SFX.play('miss'); return; }
+        G.stamina -= cost;
+        const cr = KC.crit, crit = Math.random() < (f >= 1 ? cr.fullChance : cr.chance) + cr.perLevel * up.hand;
+        slapFx(h.zone, crit ? 1 : f, h.wx, h.wy);
+        if (crit) { // crítico: bunda inteira balança forte
+          SP.glute_l.boost(7); SP.glute_r.boost(7); SP[h.zone].kick(0, 380);
+          SP.glute_l.kick(0, 220); SP.glute_r.kick(0, 220); SP.thigh_l.kick(0, 120); SP.thigh_r.kick(0, 120);
+          const c = worldToCss(h.wx, h.wy); spawn('pow', c.x, c.y - 16, 0, -60, 0.8);
+        } else { SP.glute_l.boost(2 + f * 3); SP.glute_r.boost(2 + f * 3); }
+        K.dy = 2 + 3 * f + (crit ? 3 : 0);
+        const pts = Math.round(lerp2(KC.slapPts, f) * (crit ? cr.mult : 1));
+        G.pts += pts; S.clarPts += pts;
+        fb((crit ? 'CRÍTICO! +' : '+') + pts, crit ? '#ff4d6d' : '#ffd0e6');
+        G.pause = Math.max(G.pause, KC.distract);
+        say(crit ? 'k_crit' : 'k_slap', crit);
+        // muitos tapas em pouco tempo: ela pede calma e o jogo espera (respeite o pedido)
+        G.recent = G.recent.filter((t) => R.t - t < KC.calm.window); G.recent.push(R.t);
+        if (G.recent.length >= KC.calm.slaps) { G.calmT = KC.calm.pause; G.recent = []; say('k_calm', true); }
+        refreshBar();
+      },
+      cancel() { G.hold = null; },
+      finish(quit) {
+        const left = quit && !G.over;
+        clarbar.hidden = true; clarbar.onclick = null;
+        const score = G.pts, record = score > S.clarBest;
+        if (record) S.clarBest = score;
+        const firstWin = G.won && !S.clarWon;
+        if (G.won) S.clarWon = true;
+        S.clarPts = Math.min(S.clarPts, 1e7); save();
+        GAME = houseScene(true);
+        if (firstWin) return askScene();
+        showPanel(G.won ? 'Louça limpa! ✨' : left ? 'Pausa na louça' : 'Ela cansou 😮‍💨', [`Pontos: ${score}`, `Recorde: ${S.clarBest}`, `🪙 ${S.clarPts}`], [
+          ['Jogar de novo', dareMenu, 'good'], ['🛒 Loja', () => shopMenu(houseMenu)], ['Voltar', houseMenu, 'ghost']]);
+      },
+    };
+  }
+  // primeira vitória: ela pede a encoxada (consentimento explícito dela) e libera as habilidades
+  function askScene() {
+    say('k_ask', true);
+    showPanel('Clarise', [`"${D.lines.k_ask[0]}"`, 'Encoxada e Humping foram liberados no minigame da louça.'], [
+      ['🫂 Encoxar ela', () => { GAME = grindScene(); }, 'good'],
+      ['Fica pra próxima', () => { say('k_bye', true); houseMenu(); }, 'ghost'],
+    ]);
+  }
+  function grindScene() {
+    setView('clarise'); setRoom('sink'); camReset();
+    const W = RIG.world, K = R.ck, goal = camFocus(W[0] * 0.58, W[1] * 0.6, 1.3, W[0] / 2, W[1] * 0.58);
+    let t = 0, beat = 0; K.wash = 0; say('k_grind', true);
+    return Object.assign({}, sceneBase, {
+      update(dt) {
+        t += dt; beat -= dt;
+        camEase(t < 3.4 ? goal : CAM0, Math.min(1, dt * 3));
+        K.squash += ((t < 3.4 ? 1 : 0) - K.squash) * Math.min(1, dt * 5); K.sx = Math.sin(t * 4) * 1.5 * K.squash;
+        if (beat <= 0 && t < 3.4) { beat = 0.6; skillBeat('grind'); }
+        decayHip(dt, true);
+        if (t >= 4.2) this.finish();
+      },
+      drawBack: drawWall,
+      finish() { K.squash = 0; GAME = houseScene(true); say('k_after', true); houseMenu(); },
+    });
+  }
+
   /* ===================== LOOP ===================== */
   let last = 0, acc = 0, needT = 0, saveT = 0, idleT = 12;
   const STEP = 1 / 120;
@@ -1845,7 +2164,8 @@
       bubbleT -= dt;
       if (bubbleT <= 0) bubble.hidden = true;
       else { const h = headPoint(); const c = worldToCss(h.x, h.y);
-        bubble.style.left = clamp(c.x, 90, SW - 90) + 'px'; bubble.style.top = clamp(c.y, 50, SH - 40) + 'px'; }
+        if (!bubbleHalf) bubbleHalf = Math.min(SW / 2, bubble.offsetWidth / 2 + 6); // mede 1x por fala (sem layout a cada quadro)
+        bubble.style.left = clamp(c.x, bubbleHalf, SW - bubbleHalf) + 'px'; bubble.style.top = clamp(c.y, 50, SH - 40) + 'px'; }
     }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.hidden = true; }
 

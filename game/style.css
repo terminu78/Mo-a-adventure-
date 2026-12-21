@@ -48,7 +48,7 @@ html, body { height: 100%; background: #0d0b1f; color: #f3eaff; overflow: hidden
 /* Bandeja de comida e botões */
 #tray { display: flex; justify-content: center; gap: 12px; padding: 6px; background: #1a1438; }
 #tray button { font-size: 30px; width: 54px; height: 54px; touch-action: none; }
-#actions { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; padding: 6px; background: #1a1438; }
+#actions { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; padding: 6px; background: #1a1438; }
 button { background: #3a2a63; color: inherit; border: 3px solid #000; border-radius: 10px; padding: 8px 2px;
   font: inherit; box-shadow: inset 0 -4px #0005; }
 button:active { transform: translateY(2px); box-shadow: none; }
@@ -111,3 +111,25 @@ button span { display: block; font-size: 20px; }
 #salabar { position: absolute; z-index: 3; top: 8px; right: 8px; }
 #salabar button { font-size: 13px; padding: 6px 10px; }
 #actions button span { font-size: 18px; }
+
+/* Mapa (aba) e casa da Clarise */
+#map { position: absolute; inset: 0; z-index: 4; overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 70%, #0000 0 18%, #0000 18%),
+    linear-gradient(125deg, #0000 46%, #c9b27a 46% 52%, #0000 52%),
+    linear-gradient(35deg, #0000 40%, #c9b27a 40% 45%, #0000 45%),
+    repeating-linear-gradient(45deg, #3f7a3a 0 18px, #447f3e 18px 36px); }
+#map h2 { position: absolute; top: 10px; left: 0; right: 0; text-align: center; color: #fff; text-shadow: 0 2px #000; }
+#map .place { position: absolute; transform: translate(-50%, -50%); width: 86px; background: #2c2552ee; font-size: 12px; }
+#map .place span { font-size: 30px; }
+#map .place.home { background: #4a2f7aee; left: 22%; top: 64%; }
+#map .place.clar { left: 66%; top: 32%; }
+#map .place.soon { left: 72%; top: 76%; }
+#stage.kitchen { background:
+  linear-gradient(#0000 74%, #6b4a32 74%, #7d573a 100%),
+  repeating-linear-gradient(90deg, #e6c79a 0 26px, #dcbb8c 26px 52px); }
+#stage.sink { background: #45597e; }
+#clarbar { position: absolute; z-index: 3; left: 6px; right: 6px; bottom: 6px; display: flex; gap: 4px; }
+#clarbar button { flex: 1; font-size: 10px; padding: 4px 0; }
+#clarbar button span { font-size: 18px; }
+#clarbar button:disabled { opacity: .5; }

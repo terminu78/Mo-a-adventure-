@@ -98,11 +98,11 @@ def chain_world(layout, parts, with_joints=False):
     return (out, T) if with_joints else out
 
 
-def fit_chain(make_layout, params, steps, sheet, box, sil_path, cell=4, iters=6000, bounds=None, contacts=()):
+def fit_chain(make_layout, params, steps, sheet, box, sil_path, cell=4, iters=6000, bounds=None, contacts=(), bright=False):
     """make_layout(params) -> layout (unidades da folha; params["S"] leva à silhueta).
     steps: passo inicial de cada parâmetro. contacts: (peça, ponto na folha, y[, x] na silhueta):
     o que toca o chão (mãos, joelhos, pés) ou um ponto-guia (queixo); cada px de erro custa 0,0003 de IoU."""
-    src = crawl_rig.extract(sheet, box)
+    src = crawl_rig.extract(sheet, box, bright)
     parts = {}
     for n, (img, origin) in src.items():
         P, _ = part_points(img, origin, step=2)
@@ -151,6 +151,12 @@ if __name__ == "__main__":
         print(fit_chain(crawl_rig.make_layout, crawl_rig.POSE, steps, crawl_rig.SHEET, crawl_rig.BOX,
                         "art/source/silhueta_quatro.png", bounds=crawl_rig.BOUNDS,
                         contacts=crawl_rig.CONTACTS))
+    elif sys.argv[1:] == ["clarise"]:
+        import clarise_rig as C
+        steps = dict(S=0.1, hip=6, tx=15, ty=15, torso=6, head=6, armL=10, armR=10, thighL=6, thighR=6,
+                     legL=6, legR=6, hipL_dx=8, hipL_dy=8, hipR_dx=8, hipR_dy=8)
+        print(fit_chain(C.make_layout, C.POSE, steps, C.SHEET, C.BOX, C.SIL, cell=8, bounds=C.BOUNDS,
+                        contacts=C.CONTACTS, bright=True))
     elif sys.argv[1:] == ["sit"]:
         import sit_rig
         fit_all(sit_rig.SHEET, sit_rig.BOX, sit_rig.REF, sit_rig.REF_SCALE, sit_rig.GUESS, bright=True)
