@@ -15,28 +15,63 @@ BOX = {"head": (55, 100, 225, 310), "hairF": (272, 100, 475, 305), "hairB": (512
        "torso": (40, 487, 305, 760), "armL": (357, 487, 562, 767), "armR": (620, 487, 823, 767),
        "legL": (25, 862, 298, 1125), "legR": (318, 862, 590, 1125), "pelvis": (617, 862, 838, 1058)}
 
-# Ordem = camadas (de trás para frente). anchor/at em coordenadas da folha; ang em graus (anti-horário).
-# Ela olha para a direita: braço "direito" (dedos para a frente) e perna "esquerda" (joelho para a frente);
-# o braço/perna do outro lado são as mesmas peças, mais escuras (profundidade).
-T_ANG = -62
-HIP_REL = 62   # pelve fica na pose da folha
-LEG_REL = 62   # tronco inclinado -62: a perna volta à vertical (coxa para baixo, joelho no chão)
-LAYOUT = [
-    dict(name="torso_ref", part="torso", anchor=(75, 700), target=(400, 300), ang=T_ANG, hide=True),
-    dict(name="head_ref", part="head", anchor=(127, 292), parent="torso_ref", at=(196, 514), ang=-T_ANG, hide=True),
-    dict(name="hairB", part="hairB", anchor=(720, 88), parent="head_ref", at=(140, 135), off=(0, 0), ang=0,
-         rig_parent="head", sway=True, grid=(6, 8)),
-    dict(name="legB", part="legL", anchor=(200, 915), parent="torso_ref", at=(75, 700), off=(18, 8), ang=LEG_REL, dark=0.72,
-         cut=[(236, 896), (270, 896), (270, 932), (236, 932)]),
-    dict(name="torso", part="torso", anchor=(75, 700), target=(400, 300), ang=T_ANG, grid=(6, 6),
-         bump=dict(key="chest", c=(225, 620), r=(60, 55))),
-    dict(name="legF", part="legL", anchor=(200, 915), parent="torso", at=(75, 700), ang=LEG_REL, grid=(6, 6),
-         cut=[(236, 896), (270, 896), (270, 932), (236, 932)],
-         bump=dict(key="glute_l", c=(150, 935), r=(85, 65))),
-    dict(name="armF", part="armR", anchor=(648, 540), parent="torso", at=(140, 578), ang=-T_ANG - 12, cut=[(628, 522), (664, 522), (664, 558), (628, 558)]),
-    dict(name="head", part="head", anchor=(127, 292), parent="torso", at=(196, 514), ang=-T_ANG - 5, grid=(3, 3)),
-    dict(name="hairF", part="hairF", anchor=(375, 138), parent="head", at=(145, 142)),
-]
+# Juntas na folha (coordenadas da própria peça)
+WAIST = (80, 692)        # ponta da cintura do tronco (onde entram as pernas)
+NECK = (198, 536)        # base do pescoço no tronco
+SHOULDER = (140, 575)    # soquete do ombro no tronco
+HEAD_NECK = (130, 268)   # base do pescoço na cabeça
+ARM_BALL = (685, 537)    # centro da bola do ombro no braço
+LEG_HIP = (200, 940)     # dentro do glúteo da perna
+CUT_ARM_PEG = [(628, 522), (664, 522), (664, 558), (628, 558)]
+CUT_LEG_PEG = [[(236, 896), (270, 896), (270, 932), (236, 932)],
+               [(175, 868), (220, 868), (220, 881), (175, 881)]]  # + rebarba rosa da moldura no topo do glúteo
+CUT_HEAD_PEG = [(95, 272), (175, 272), (175, 300), (95, 300)]
+CUT_TORSO_PEG = [(170, 495), (225, 495), (225, 540), (170, 540)]  # pino rosa do pescoço (a cabeça tem o próprio)
+# faixa escura + etiqueta da cintura: de quatro fica à mostra entre o glúteo e o peito -> vira roxo do macacão
+FILL_WAIST = [(100, 628), (160, 628), (160, 700), (100, 700)]
+
+# Pose encaixada na silhueta art/source/silhueta_quatro.png (python3 tools/fit_pose.py crawl).
+# Ângulos em graus (anti-horário); *_dx/_dy deslocam a junta no tronco (unidades da folha).
+POSE = {"S": 1.805, "T": -42.31, "tx": 196.24, "ty": 302.1, "head": 50, "hair": -5, "armF": 43.13, "armB": 39.23,
+        "legF": 42.0, "legB": 43.47, "armK": 1.098, "legK": 1.005, "armF_dx": -2.03, "armF_dy": -11.28,
+        "armB_dx": -9.27, "armB_dy": -0.44, "legF_dx": 15.2, "legF_dy": 15.57, "legB_dx": 24.05, "legB_dy": -23.85}
+# limites do encaixe: o braço/perna de trás fica perto do da frente (vista de lado)
+BOUNDS = {"armK": (0.9, 1.35), "legK": (0.9, 1.3), "armB_dx": (-20, 20), "armB_dy": (-20, 20),
+          "legB_dx": (-25, 25), "legB_dy": (-25, 25), "armF_dx": (-30, 30), "armF_dy": (-30, 30),
+          "legF_dx": (-40, 60), "legF_dy": (-40, 60), "head": (50, 50), "hair": (-5, -5), "S": (1.4, 2.0)}  # cabeça reta e cabelo caindo (a silhueta tem mais volume de cabelo que a peça)
+# o que toca o chão na silhueta: palma das mãos, joelho e bico do tênis (y na silhueta)
+CONTACTS = [("armF", (770, 745), 895), ("armB", (770, 745), 895), ("legF", (240, 1102), 880),
+            ("legB", (240, 1102), 880), ("legF", (45, 1092), 862), ("legB", (45, 1092), 862),
+            ("head", (165, 250), 405, 845)]  # queixo: a cabeça fica onde está a da silhueta
+
+
+def make_layout(P=None):
+    """Ordem = camadas (de trás para frente). Ela olha para a direita: os dois braços usam a peça
+    "braço direito" (dedos para a frente) e as duas pernas a "perna esquerda" (pés para trás);
+    braço/perna do outro lado ficam mais escuros (profundidade)."""
+    P = P or POSE
+    def j(p, *keys):
+        return p[0] + sum(P[k + "_dx"] for k in keys), p[1] + sum(P[k + "_dy"] for k in keys)
+    return [
+        dict(name="torso_ref", part="torso", anchor=WAIST, target=(P["tx"], P["ty"]), ang=P["T"], hide=True),
+        dict(name="head_ref", part="head", anchor=HEAD_NECK, parent="torso_ref", at=NECK, ang=P["head"], hide=True),
+        dict(name="hairB", part="hairB", anchor=(720, 88), parent="head_ref", at=(140, 135), ang=P["hair"],
+             rig_parent="head", sway=True, grid=(6, 8)),
+        dict(name="armB", part="armR", anchor=ARM_BALL, parent="torso_ref", at=j(SHOULDER, "armF", "armB"), ang=P["armB"], scale=P["armK"],
+             dark=0.72, cut=CUT_ARM_PEG, rig_parent="torso"),
+        dict(name="legB", part="legL", anchor=LEG_HIP, parent="torso_ref", at=j(WAIST, "legF", "legB"), ang=P["legB"], scale=P["legK"],
+             dark=0.72, cut=CUT_LEG_PEG),
+        dict(name="torso", part="torso", anchor=WAIST, target=(P["tx"], P["ty"]), ang=P["T"], grid=(6, 6),
+             cut=CUT_TORSO_PEG, fill=FILL_WAIST, bump=dict(key="chest", c=(225, 620), r=(60, 55))),
+        dict(name="legF", part="legL", anchor=LEG_HIP, parent="torso", at=j(WAIST, "legF"), ang=P["legF"], scale=P["legK"], grid=(6, 6),
+             cut=CUT_LEG_PEG, bump=dict(key="glute_l", c=(150, 935), r=(85, 65))),
+        dict(name="armF", part="armR", anchor=ARM_BALL, parent="torso", at=j(SHOULDER, "armF"), ang=P["armF"], scale=P["armK"],
+             cut=CUT_ARM_PEG),
+        dict(name="head", part="head", anchor=HEAD_NECK, parent="torso", at=NECK, ang=P["head"], grid=(3, 3),
+             cut=CUT_HEAD_PEG),
+        dict(name="hairF", part="hairF", anchor=(375, 138), parent="head", at=(145, 142)),
+    ]
+
 
 
 def extract(sheet=None, box=None, bright=False):
@@ -62,12 +97,14 @@ def build(scale, layout=None, sheet=None, box=None, prefix="c_", bright=False):
     """Devolve as peças já posicionadas e reduzidas: name, img, x, y, pivot, parent, grid, warps (coords da pose)."""
     src = extract(sheet, box, bright)
     T, out = {}, []
-    for e in (layout or LAYOUT):
+    for e in (layout or make_layout()):
         img, (bx, by) = src[e["part"]]
         if e.get("cut"):  # remove um pedaço que não existe nesta pose (coords da folha)
             from PIL import ImageDraw
             img = img.copy(); msk = Image.new("L", img.size, 0)
-            ImageDraw.Draw(msk).polygon([(x - bx, y - by) for x, y in e["cut"]], fill=255)
+            polys = e["cut"] if isinstance(e["cut"][0][0], (list, tuple)) else [e["cut"]]  # um ou vários
+            for poly in polys:
+                ImageDraw.Draw(msk).polygon([(x - bx, y - by) for x, y in poly], fill=255)
             a = np.asarray(img).copy(); a[np.asarray(msk) > 0, 3] = 0; img = Image.fromarray(a)
         if e.get("fill"):  # tapa um pedaço (ex.: soquete) com a cor vizinha, sem abrir buraco
             from PIL import ImageDraw
@@ -76,14 +113,17 @@ def build(scale, layout=None, sheet=None, box=None, prefix="c_", bright=False):
             a = np.asarray(img).copy(); hole = (np.asarray(msk) > 0) & (a[..., 3] > 0)
             _, (iy, ix) = ndimage.distance_transform_edt(hole | (a[..., 3] == 0), return_indices=True)
             a[hole] = a[iy[hole], ix[hole]]; img = Image.fromarray(a)
+        k = e.get("scale", 1)  # alonga um membro (proporção da silhueta)
+        if k != 1:
+            img = img.resize((round(img.width * k), round(img.height * k)), Image.NEAREST)
         flip = e.get("flip", False)
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
         if e.get("dark"):
             a = np.asarray(img).astype(float); a[..., :3] *= e["dark"]; img = Image.fromarray(a.astype(np.uint8))
 
-        def loc(p, flip=flip, bx=bx, by=by, w=img.width):
-            x, y = p[0] - bx, p[1] - by
+        def loc(p, flip=flip, bx=bx, by=by, w=img.width, k=k):
+            x, y = (p[0] - bx) * k, (p[1] - by) * k
             return (w - 1 - x if flip else x), y
         ax, ay = loc(e["anchor"])
         if "parent" in e:

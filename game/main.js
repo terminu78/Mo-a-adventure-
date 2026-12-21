@@ -423,6 +423,7 @@
         // rastejando (articulada): braço da frente com perna de trás, e vice-versa
         case 'c_torso': L = local(px, py, Math.sin(ph * 2) * 0.02 * amt, 1, 1 + breath * 0.01, 0, -Math.abs(sw) * 2.5 * amt); break;
         case 'c_armF': L = local(px, py, sw * 0.2 * amt, 1, 1, 0, 0); break;
+        case 'c_armB': L = local(px, py, -sw * 0.2 * amt, 1, 1, 0, 0); break;
         case 'c_legF': L = local(px, py, -sw * 0.12 * amt, 1, 1, 0, 0); break;
         case 'c_legB': L = local(px, py, sw * 0.12 * amt, 1, 1, 0, 0); break;
         // sentada (Sala): o tronco sobe ao levantar; coxas giram para baixo e canelas ficam na vertical

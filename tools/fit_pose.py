@@ -1,7 +1,7 @@
 """Encaixa as peças de uma folha de partes sobre uma imagem de referência da pose inteira.
 
-Uso (na raiz do repositório): python3 tools/fit_pose.py sit
-     (imprime o dicionário FIT para colar no *_rig.py da pose)
+Uso (na raiz do repositório): python3 tools/fit_pose.py sit | crawl
+     sit: imprime FIT (encaixe por cor) | crawl: imprime POSE (encaixe na silhueta preta)
 
 Para cada peça procura o ângulo e a posição (escala fixa) em que mais pixels da peça
 batem com a cor da referência; pixels que caem no fundo da referência penalizam (a peça
@@ -74,8 +74,84 @@ def fit_all(sheet, box, ref_path, s, guesses, bright=False):
     return out
 
 
+# ---------- encaixe por silhueta (referência preta, sem cores) ----------
+# Otimiza a cadeia inteira de uma vez (escala, tronco e o ângulo de cada junta): as peças
+# ficam sempre presas pelas juntas, e a união delas deve cobrir a silhueta (IoU máximo).
+
+def chain_world(layout, parts, with_joints=False):
+    """Repete a matemática de crawl_rig.build: devolve, por peça visível, os pontos no mundo."""
+    T, out = {}, {}
+    for e in layout:
+        pts, _ = parts[e["part"]]
+        if "parent" in e:
+            P = T[e["parent"]]; px, py = P["fn"](*e["at"]); off = e.get("off", (0, 0))
+            tx, ty, tot = px + off[0], py + off[1], P["ang"] + e.get("ang", 0)
+        else:
+            (tx, ty), tot = e["target"], e.get("ang", 0)
+        A = math.radians(tot); k = e.get("scale", 1)  # membro alongado: escala em torno da peça
+        c, s = math.cos(A) * k, math.sin(A) * k; ax, ay = e["anchor"]
+        fn = lambda x, y, c=c, s=s, ax=ax, ay=ay, tx=tx, ty=ty: (tx + c * (x - ax) + s * (y - ay), ty - s * (x - ax) + c * (y - ay))
+        T[e["name"]] = dict(fn=lambda x, y, f=fn, ax=ax, ay=ay, k=k: f(ax + (x - ax) * k, ay + (y - ay) * k), ang=tot)
+        if not e.get("hide"):
+            x, y = pts[:, 0] - ax, pts[:, 1] - ay
+            out[e["name"]] = np.stack([tx + c * x + s * y, ty - s * x + c * y], 1)
+    return (out, T) if with_joints else out
+
+
+def fit_chain(make_layout, params, steps, sheet, box, sil_path, cell=4, iters=6000, bounds=None, contacts=()):
+    """make_layout(params) -> layout (unidades da folha; params["S"] leva à silhueta).
+    steps: passo inicial de cada parâmetro. contacts: (peça, ponto na folha, y[, x] na silhueta):
+    o que toca o chão (mãos, joelhos, pés) ou um ponto-guia (queixo); cada px de erro custa 0,0003 de IoU."""
+    src = crawl_rig.extract(sheet, box)
+    parts = {}
+    for n, (img, origin) in src.items():
+        P, _ = part_points(img, origin, step=2)
+        parts[n] = (P, None)
+    a = np.asarray(Image.open(sil_path).convert("RGB")).astype(int)
+    sil = a.sum(2) < 150
+    h, w = sil.shape[0] // cell, sil.shape[1] // cell
+    target = sil[:h * cell, :w * cell].reshape(h, cell, w, cell).mean((1, 3)) > 0.5
+
+    def iou(p):
+        m = np.zeros((h, w), bool)
+        world, T = chain_world(make_layout(p), parts, with_joints=True)
+        miss = 0
+        for n, pt, *xy in contacts:  # (peça, ponto, y) ou (peça, ponto, y, x)
+            wx, wy = (v * p.get("S", 1) for v in T[n]["fn"](*pt))
+            miss += abs(wy - xy[0]) + (abs(wx - xy[1]) if len(xy) > 1 else 0)
+        for pts in world.values():
+            pts = pts * p.get("S", 1)  # mundo (unidades da folha) -> silhueta
+            X = (pts[:, 0] // cell).astype(int); Y = (pts[:, 1] // cell).astype(int)
+            ok = (X >= 0) & (X < w) & (Y >= 0) & (Y < h); m[Y[ok], X[ok]] = True
+        m = ndimage.binary_closing(m)
+        return (m & target).sum() / (m | target).sum() - 0.0003 * miss
+    def ok(q):
+        return all((bounds or {}).get(k, (-1e9, 1e9))[0] <= v <= (bounds or {}).get(k, (-1e9, 1e9))[1] for k, v in q.items())
+    # busca aleatória com passos que encolhem (escapa dos mínimos locais da busca eixo a eixo)
+    rnd = np.random.default_rng(1)
+    p, best = dict(params), iou(params)
+    keys = list(steps)
+    for i in range(iters):
+        t = 1 - i / iters
+        q = dict(p)
+        for k in rnd.choice(keys, size=rnd.integers(1, 4), replace=False):
+            q[k] += rnd.normal() * steps[k] * (0.15 + t)
+        q = {k: min(max(v, (bounds or {}).get(k, (-1e9, 1e9))[0]), (bounds or {}).get(k, (-1e9, 1e9))[1]) for k, v in q.items()}
+        v = iou(q)
+        if v > best:
+            p, best = q, v
+    print("IoU", round(best, 4))
+    return {k: round(v, 3) for k, v in p.items()}
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["sit"]:
+    if sys.argv[1:] == ["crawl"]:
+        steps = dict(S=0.1, T=8, tx=15, ty=15, head=8, hair=8, armF=8, armB=8, legF=8, legB=8, armK=0.1, legK=0.1)
+        steps.update({k: 10 for k in crawl_rig.POSE if k.endswith(("_dx", "_dy"))})
+        print(fit_chain(crawl_rig.make_layout, crawl_rig.POSE, steps, crawl_rig.SHEET, crawl_rig.BOX,
+                        "art/source/silhueta_quatro.png", bounds=crawl_rig.BOUNDS,
+                        contacts=crawl_rig.CONTACTS))
+    elif sys.argv[1:] == ["sit"]:
         import sit_rig
         fit_all(sit_rig.SHEET, sit_rig.BOX, sit_rig.REF, sit_rig.REF_SCALE, sit_rig.GUESS, bright=True)
     else:
