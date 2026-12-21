@@ -45,6 +45,15 @@ def main():
     (out / 'moa.html').write_text(html)
     print('ok', out / 'moa.html', f'{len(html) / 1024:.0f} KB')
 
+    # Versão para abrir por link (página do claude.ai): a plataforma já aplica a própria CSP,
+    # então a nossa (com hashes) sai para não bloquear o runtime dela.
+    art = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>\n?', '', html)
+    art = art.replace('<title>Moa Adventure</title>', '<title>Moa Adventure</title>\n<meta name="claude:search" content="'
+                      'Jogo 18+ de companheira virtual em pixel art, estilo virtual pet. Toque na personagem animada com '
+                      'física, alimente, dê banho e coloque para dormir. Tela vertical com barras de necessidades.">')
+    (out / 'moa_artifact.html').write_text(art)
+    print('ok', out / 'moa_artifact.html')
+
 
 def lambda_style(css):
     return f'<style>{css}</style>'
