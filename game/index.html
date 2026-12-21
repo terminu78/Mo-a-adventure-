@@ -11,8 +11,9 @@
 <body>
 <div id="app">
   <header id="hud">
-    <div class="top"><span id="name">Nyx</span><span id="level">❤ Nv 1</span></div>
+    <div class="top"><span id="name">Nyx</span><span><span id="level">❤ Nv 1</span> <button id="mute" aria-label="Som">🔊</button></span></div>
     <div id="xp"><span></span></div>
+    <div id="karma" title="Bondade / maldade"><i>😈</i><b><span></span></b><i>😇</i></div>
     <div id="bars">
       <div class="bar" data-need="fome"><i>🍗</i><b><span></span></b></div>
       <div class="bar" data-need="higiene"><i>🫧</i><b><span></span></b></div>
@@ -23,7 +24,9 @@
   <main id="stage" class="room">
     <canvas id="bg"></canvas>
     <canvas id="gl" width="256" height="400"></canvas>
+    <div id="curtain" hidden></div>
     <canvas id="fx"></canvas>
+    <div id="fade"></div>
     <div id="bubble" hidden></div>
     <div id="toast" hidden></div>
     <div id="gamehud" hidden><span id="gscore">0</span><span id="glives"></span><button id="gquit" aria-label="Sair do jogo">✖</button></div>
@@ -35,6 +38,7 @@
     <button data-act="bath"><span>🛁</span>Banho</button>
     <button data-act="sleep"><span>🌙</span>Dormir</button>
     <button data-act="turn"><span>🔄</span>Virar</button>
+    <button data-act="love"><span>💞</span>Interagir</button>
     <button data-act="games"><span>🎮</span>Jogos</button>
   </nav>
 </div>

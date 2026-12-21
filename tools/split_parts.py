@@ -78,6 +78,11 @@ VIEWS = {
     ], zones=dict(head=(165, 18, 240, 75))),
     "back_hit": dict(src="art/source/costas_dano.png", grid=(2, 2), head=(200, 60)),
     "fallen": dict(src="art/source/caida.png", grid=(2, 2), fit_w=240, head=(70, 150)),
+    "crawl": dict(src="art/source/silhueta_quatro.png", shadow=True, grid=(12, 10), fit_w=220, head=(197, 0), warps=[
+        dict(key="glute_l", cx=92, cy=145, rx=30, ry=32),
+        dict(key="chest", cx=192, cy=140, rx=14, ry=18),
+        dict(key="hair", cx=170, cy=85, rx=40, ry=45, axis="x"),
+    ]),
     "celebrate": dict(src="art/source/pulando.webp", grid=(2, 2), head=(200, 40), blue_bg=True),
 }
 
@@ -87,6 +92,15 @@ def build_views(small):
     info = {}
     for name, v in VIEWS.items():
         im = Image.open(v["src"]).convert("RGBA")
+        if v.get("shadow"):  # silhueta preta sobre fundo cinza: alfa pela luminância
+            rgb = np.asarray(im.convert("RGB")).astype(int)
+            m = rgb.sum(2) < 200
+            m = ndimage.binary_opening(m, iterations=2)
+            lab, n = ndimage.label(m)
+            m = lab == (np.argmax(ndimage.sum(m, lab, range(1, n + 1))) + 1)
+            m = ndimage.binary_fill_holes(m)
+            col = np.zeros(rgb.shape, np.uint8); col[...] = (16, 8, 26)
+            im = Image.fromarray(np.dstack([col, m.astype(np.uint8) * 255]))
         if v.get("blue_bg"):
             rgb = np.asarray(im.convert("RGB")).astype(int)
             sil = silhouette(rgb, shadow_y=1300)

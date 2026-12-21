@@ -23,6 +23,15 @@ window.MOA_DATA = Object.freeze({
   // Minigames: custo por partida, energia mínima e teto de afeição ganha
   games: { energyCost: 12, hungerCost: 6, minEnergy: 15, maxXp: 40 },
 
+  // Interações por bondade (karma +) e maldade (karma -). cooldown em segundos (recompensa cheia)
+  love: {
+    kiss: { level: 2, karma: 10, cooldown: 60 },
+    dance: { level: 3, karma: 25, cooldown: 120 },
+    love: { level: 4, karma: 45, humor: 60, cooldown: 300 },
+    prank: { level: 1, karma: -100, cooldown: 20 },
+    steal: { karma: -30 },
+  },
+
   lines: {
     hello: ['Oi! Senti sua falta.', 'Você voltou!', 'Pronto pra outra aventura?'],
     pat: ['Hehe~ gosto disso.', 'Continua...', 'Que carinho bom!', 'Hmm~'],
@@ -56,6 +65,19 @@ window.MOA_DATA = Object.freeze({
     gameOver: ['Ai ai... caí...'],
     gameOverTalk: ['Na próxima a gente vai melhor!', 'Foi divertido mesmo assim!'],
     starStart: ['Pega as estrelas pra mim! Cuidado com as bombas!'],
+    kiss: ['Mwah~'],
+    afterKiss: ['Hehe... de novo?', 'Meu coração tá disparado!', 'Isso foi... bom.'],
+    danceStart: ['Senta aí e só olha~', 'Essa é só pra você.'],
+    danceEnd: ['Gostou do show?', 'Fiquei até com calor...'],
+    loveStart: ['Vem... fecha a cortina.', 'Só nós dois agora...'],
+    afterLove: ['Isso foi perfeito...', 'Fica comigo mais um pouco?', 'Eu te amo, sabia?'],
+    scared: ['AAAH!', 'Que susto!!'],
+    prankAngry: ['Muito engraçado, hein?! Hmph!', 'Faz isso de novo e você vai ver!'],
+    stolen: ['Ei! Esse lanche era meu!', 'Devolve!! Que maldade!'],
+    rhythmStart: ['Dança comigo! Toca na pista quando a nota chegar no círculo!'],
+    trenchStart: ['Segura pra eu rastejar... e solta quando vierem os tiros!'],
+    trenchHit: ['Ai! Me abaixa!', 'Essa passou perto!'],
+    trenchWin: ['Conseguimos atravessar!', 'Ufa! Que trincheira!'],
     tooTired: ['Tô cansada demais pra brincar...', 'Preciso descansar antes.'],
     levelUp: ['Acho que tô gostando de você...', 'A gente tá ficando mais próximos!'],
   },
