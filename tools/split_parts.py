@@ -137,6 +137,36 @@ def make_blush():
     return Image.fromarray(a), (x0, y0)
 
 
+MONSTER_CROP_Y = 440   # corta na cintura: o jogo não mostra nudez
+MONSTER_W = 200
+MONSTER_EYES = []      # preenchido em make_monster (posição dos olhos no sprite)
+
+
+def make_monster(src="art/source/monstro.png"):
+    """Monstro do esconde-esconde: tira o fundo magenta, corta na cintura e esmaece a base (pontilhado)."""
+    rgb = np.asarray(Image.open(src).convert("RGB")).astype(int)[:MONSTER_CROP_Y]
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    bgm = (r > 120) & (b > 110) & (g < 110) & (r - g > 60)
+    m = ndimage.binary_opening(~bgm, iterations=1)
+    lab, n = ndimage.label(m)
+    m = lab == (np.argmax(ndimage.sum(m, lab, range(1, n + 1))) + 1)
+    m = ndimage.binary_fill_holes(m) & ~bgm  # magenta entre os dedos também sai
+    im = Image.fromarray(np.dstack([rgb, m * 255]).astype(np.uint8))
+    x0, y0, x1, y1 = im.getbbox()
+    im = im.crop((x0, y0, x1, y1))
+    k = MONSTER_W / im.width
+    sm = np.asarray(im.resize((MONSTER_W, round(im.height * k)), Image.BOX)).copy()
+    sm[..., 3] = np.where(sm[..., 3] >= 128, 255, 0)
+    h = sm.shape[0]
+    for y in range(h - 24, h):  # base some aos poucos (pontilhado = pixel art)
+        t = (y - (h - 24)) / 24
+        for x in range(sm.shape[1]):
+            if ((x * 7 + y * 3) % 10) / 10 < t:
+                sm[y, x, 3] = 0
+    MONSTER_EYES[:] = [[74, 33], [91, 26]]  # medido no sprite reduzido (largura 200)
+    return Image.fromarray(sm)
+
+
 def make_shadow(w, h):
     a = np.zeros((h, w, 4), np.uint8)
     for y in range(h):
@@ -287,6 +317,7 @@ def main(front, blink, sleep, out):
 
     # Rubor e sombra: desenhados em pixel art direto na escala do jogo
     small["blush"], blush_xy = make_blush()
+    small["monster"] = make_monster()
 
     atlas, pos = pack(small)
     atlas.save(out / "atlas.png", optimize=True)
@@ -310,7 +341,8 @@ def main(front, blink, sleep, out):
                           pivot=[round(x + rp["pivot"][0], 2), round(y + rp["pivot"][1], 2)]))
     world = [maxx + MARGIN, maxy + MARGIN]
     sprites = {k: dict(u=pos[k][0], v=pos[k][1], w=small[k].width, h=small[k].height)
-               for k in ("head_blink", "sleep", "blush")}
+               for k in ("head_blink", "sleep", "blush", "monster")}
+    sprites["monster"]["eyes"] = MONSTER_EYES
     sprites["blush"].update(x=round(blush_xy[0] - ox, 2), y=round(blush_xy[1] - oy, 2))
     feet = world[1] - MARGIN
     views = {}

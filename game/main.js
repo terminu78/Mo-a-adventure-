@@ -304,7 +304,7 @@
   };
   function bounce(v) { SP.body.kick(0, v * 25); }
 
-  let RIG, VIEWS, byName, verts, vbuf, alphaMap, atlasW, atlasH, extra;
+  let ATLAS_IMG = null, RIG, VIEWS, byName, verts, vbuf, alphaMap, atlasW, atlasH, extra;
 
   function mat(a, b, c, d, e, f) { return [a, b, c, d, e, f]; }
   function mul(m, n) { // m * n
@@ -1250,16 +1250,20 @@
         g.addColorStop(0, '#1a1430'); g.addColorStop(0.45, '#5d57a0'); g.addColorStop(0.85, '#7a74bf'); g.addColorStop(1, '#3a3366'); // luar: silhueta aparece
         c.fillStyle = g; c.fillRect(0, 0, bg.width, bg.height);
         c.fillStyle = '#5b5a9a55'; c.fillRect(SW * 0.62 * d, SH * 0.12 * d, SW * 0.2 * d, SH * 0.25 * d); // janela
-        const mx = SW / 2 + Math.sin(R.t * 0.5) * SW * 0.2, my = SH * 0.16;
-        c.fillStyle = '#07040f'; c.beginPath(); // corpo do monstro
-        c.ellipse(mx * d, my * d, 70 * d, 52 * d, 0, 0, 6.283);
-        c.moveTo((mx - 50) * d, (my - 30) * d); c.lineTo((mx - 66) * d, (my - 78) * d); c.lineTo((mx - 28) * d, (my - 44) * d);
-        c.moveTo((mx + 50) * d, (my - 30) * d); c.lineTo((mx + 66) * d, (my - 78) * d); c.lineTo((mx + 28) * d, (my - 44) * d);
+        // monstro (sprite do atlas, cortado na cintura): some no escuro quando está parado
+        const ms = RIG.sprites.monster, k = (Math.min(SW * 0.62, 250) / ms.w) * (G.flash > 0 ? 1.12 : 1);
+        const mw = ms.w * k, mh = ms.h * k;
+        const mx = SW / 2 + Math.sin(R.t * 0.5) * SW * 0.12 - mw / 2, my = SH * 0.05;
+        c.imageSmoothingEnabled = false;
+        c.globalAlpha = G.phase === 'idle' ? 0.45 : 1;
+        c.drawImage(ATLAS_IMG, ms.u, ms.v, ms.w, ms.h, mx * d, my * d, mw * d, mh * d);
+        c.globalAlpha = 1;
+        const glow = G.phase === 'idle' ? 0.3 : 0.95;
+        c.fillStyle = `rgba(255,40,60,${glow})`;
+        c.beginPath();
+        for (const e of ms.eyes) { c.moveTo((mx + e[0] * k + 4) * d, (my + e[1] * k) * d); c.arc((mx + e[0] * k) * d, (my + e[1] * k) * d, 4 * d, 0, 6.283); }
         c.fill();
-        const glow = G.phase === 'idle' ? 0.35 : 1;
-        c.fillStyle = `rgba(255,${G.phase === 'idle' ? 80 : 40},60,${glow})`;
-        c.beginPath(); c.arc((mx - 22) * d, (my - 6) * d, 7 * d, 0, 6.283); c.arc((mx + 22) * d, (my - 6) * d, 7 * d, 0, 6.283); c.fill();
-        G.mx = mx; G.my = my;
+        G.mx = mx + ((ms.eyes[0][0] + ms.eyes[1][0]) / 2) * k; G.my = my + ((ms.eyes[0][1] + ms.eyes[1][1]) / 2) * k;
       },
       drawFront() { // luz, esconderijos (na frente dela), chave/porta e alertas
         const d = fxScale, fy = floorY();
@@ -1513,7 +1517,7 @@
     return { rig, img };
   }
   function start({ rig, img }) {
-    RIG = rig; atlasW = img.width; atlasH = img.height;
+    RIG = rig; ATLAS_IMG = img; atlasW = img.width; atlasH = img.height;
     // mapa de transparência para o toque acertar só o desenho (não o retângulo)
     const c = document.createElement('canvas'); c.width = atlasW; c.height = atlasH;
     const c2 = c.getContext('2d', { willReadFrequently: true }); c2.drawImage(img, 0, 0);

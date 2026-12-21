@@ -17,19 +17,20 @@ BOX = {"head": (35, 92, 225, 320), "hairF": (245, 92, 470, 320), "hairB": (495, 
 
 # Ordem = camadas (de trás para frente). anchor/at em coordenadas da folha; ang em graus (anti-horário).
 # hide: só serve de referência (o tronco precisa existir antes do cabelo de trás).
-LAYOUT = [
-    dict(name="torso_ref", part="torso", anchor=(68, 662), target=(300, 250), ang=-37, hide=True),
-    dict(name="hairB", part="hairB", anchor=(770, 118), parent="torso_ref", at=(228, 492), off=(-10, -120), ang=30,
+LAYOUT = [  # ângulos totais: tronco -40°, quadril -30°, pernas -30°, braços -20°/-25°, cabeça -20°
+    dict(name="torso_ref", part="torso", anchor=(68, 662), target=(300, 250), ang=-40, hide=True),
+    dict(name="hairB", part="hairB", anchor=(770, 118), parent="torso_ref", at=(228, 492), off=(-10, -120), ang=27,
          rig_parent="head", sway=True, grid=(6, 6)),
-    dict(name="armB", part="armB", anchor=(690, 512), parent="torso_ref", at=(160, 527), off=(15, -5), ang=37, dark=0.72),
-    dict(name="legB", part="legU", anchor=(110, 885), parent="torso_ref", at=(68, 662), off=(-25, 0), ang=37, dark=0.72),
-    dict(name="torso", part="torso", anchor=(68, 662), target=(300, 250), ang=-37, grid=(6, 4),
+    dict(name="armB", part="armB", anchor=(690, 512), parent="torso_ref", at=(160, 527), off=(15, -5), ang=15, dark=0.72),
+    dict(name="legB", part="legU", anchor=(110, 885), parent="torso_ref", at=(68, 662), off=(0, 40), ang=10, dark=0.72),
+    dict(name="torso", part="torso", anchor=(68, 662), target=(300, 250), ang=-40, grid=(6, 4),
          bump=dict(key="chest", c=(255, 600), r=(60, 50))),
-    dict(name="legF", part="legU", anchor=(110, 885), parent="torso", at=(68, 662), off=(-45, 10), ang=37),
-    dict(name="hip", part="hip", anchor=(815, 895), parent="torso", at=(68, 662), off=(25, -5), ang=20, grid=(6, 6),
-         bump=dict(key="glute_l", c=(705, 945), r=(95, 80))),
-    dict(name="armF", part="armF", anchor=(392, 500), parent="torso", at=(160, 527), ang=37),
-    dict(name="head", part="head", flip=True, anchor=(102, 292), parent="torso", at=(228, 492), ang=37, grid=(3, 3)),
+    dict(name="legF", part="legU", anchor=(110, 885), parent="torso", at=(68, 662), off=(-20, 50), ang=10),
+    # quadril: tira o "toco" da coxa que apontaria para trás nesta pose
+    dict(name="hip", part="hip", anchor=(815, 895), parent="torso", at=(68, 662), off=(35, 20), ang=10, grid=(6, 6),
+         cut=[(600, 965), (700, 1000), (730, 1045), (600, 1045)], bump=dict(key="glute_l", c=(705, 945), r=(95, 80))),
+    dict(name="armF", part="armF", anchor=(392, 500), parent="torso", at=(160, 527), ang=20),
+    dict(name="head", part="head", flip=True, anchor=(102, 292), parent="torso", at=(228, 492), ang=20, grid=(3, 3)),
     dict(name="hairF", part="hairF", flip=True, anchor=(360, 125), parent="head", at=(128, 130)),
 ]
 
@@ -57,6 +58,11 @@ def build(scale):
     T, out = {}, []
     for e in LAYOUT:
         img, (bx, by) = src[e["part"]]
+        if e.get("cut"):  # remove um pedaço que não existe nesta pose (coords da folha)
+            from PIL import ImageDraw
+            img = img.copy(); msk = Image.new("L", img.size, 0)
+            ImageDraw.Draw(msk).polygon([(x - bx, y - by) for x, y in e["cut"]], fill=255)
+            a = np.asarray(img).copy(); a[np.asarray(msk) > 0, 3] = 0; img = Image.fromarray(a)
         flip = e.get("flip", False)
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
