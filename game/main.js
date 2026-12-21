@@ -20,7 +20,7 @@
   const SALT = 'moa|v1|';
   const NEEDS = ['fome', 'higiene', 'energia', 'humor'];
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
-    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, karma: 0, sound: true, t: 0 };
+    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, karma: 0, sound: true, t: 0 };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -38,6 +38,7 @@
     s.bestStars = Math.floor(num(d.bestStars, 0, 1e7, 0));
     s.bestRhythm = Math.floor(num(d.bestRhythm, 0, 1e7, 0));
     s.bestTrench = Math.floor(num(d.bestTrench, 0, 1e7, 0));
+    s.bestHide = Math.floor(num(d.bestHide, 0, 1e7, 0));
     s.karma = num(d.karma, -100, 100, 0);
     s.sound = d.sound !== false;
     s.adult = d.adult === true;
@@ -299,7 +300,7 @@
   const R = {
     t: 0, blinkT: 2, blink: 0, blush: 0, headTarget: 0, headHold: 0, sway: 0, swayTarget: 0,
     spam: 0, chew: 0, chewT: 0, happyEyes: 0, shiftT: 5, mode: 'room', view: 'front',
-    cam: { s: 1, x: 0, y: 0, lean: 0 }, help: 0, viewT: 0, viewBack: null,
+    cam: { s: 1, x: 0, y: 0, lean: 0, fx: 1 }, crawlPh: 0, crawlAmt: 0, help: 0, viewT: 0, viewBack: null,
   };
   function bounce(v) { SP.body.kick(0, v * 25); }
 
@@ -395,7 +396,8 @@
     const feetY = W[1] - 12, cx = W[0] / 2, cam = R.cam;
     const squash = SP.body.y / 160; // agachar/esticar a partir dos pés
     const breath = Math.sin(R.t * 1.8);
-    const root = local(cx, feetY, cam.lean, cam.s * (1 - squash * 0.4), cam.s * (1 + squash), cam.x, cam.y);
+    const root = local(cx, feetY, cam.lean, cam.s * (1 - squash * 0.4) * cam.fx, cam.s * (1 + squash), cam.x, cam.y);
+    const ph = R.crawlPh, amt = R.crawlAmt, sw = Math.sin(ph); // marcha ao rastejar
     for (const p of view.order) { // pais antes dos filhos
       const [px, py] = p.pivot;
       let L;
@@ -407,6 +409,14 @@
         case 'back': L = local(px, py, R.sway * 0.012, 1 + breath * 0.004, 1 + breath * 0.008, 0, 0); break;
         case 'fallen': L = local(px, py, 0, 1, 1 + Math.sin(R.t * 1.2) * 0.012, 0, 0); break;
         case 'celebrate': L = local(px, py, 0, 1, 1, 0, -Math.abs(Math.sin(R.t * 6)) * 6); break;
+        // rastejando (articulada): braço da frente com perna de trás, e vice-versa
+        case 'c_torso': L = local(px, py, Math.sin(ph * 2) * 0.02 * amt, 1, 1 + breath * 0.01, 0, -Math.abs(sw) * 2.5 * amt); break;
+        case 'c_hip': L = local(px, py, sw * 0.05 * amt, 1, 1, 0, 0); break;
+        case 'c_armF': L = local(px, py, sw * 0.2 * amt, 1, 1, 0, 0); break;
+        case 'c_armB': L = local(px, py, -sw * 0.2 * amt, 1, 1, 0, 0); break;
+        case 'c_legF': L = local(px, py, -sw * 0.12 * amt, 1, 1, 0, 0); break;
+        case 'c_legB': L = local(px, py, sw * 0.12 * amt, 1, 1, 0, 0); break;
+        case 'c_head': L = local(px, py, SP.head.x + Math.sin(ph * 2 + 1) * 0.04 * amt + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
         default: L = mat(1, 0, 0, 1, 0, 0);
       }
       const parent = p.parent ? byName[p.parent].M : root;
@@ -796,6 +806,7 @@
       [`⭐ Chuva de estrelas  —  recorde ${S.bestStars}`, () => startGame('stars')],
       [`🎵 Ritmo  —  recorde ${S.bestRhythm}`, () => startGame('rhythm')],
       [`🪖 Trincheira  —  recorde ${S.bestTrench}`, () => startGame('trench')],
+      [`👹 Esconde-esconde  —  recorde ${S.bestHide}`, () => startGame('hide')],
       ['Voltar', () => {}, 'ghost'],
     ]);
   }
@@ -821,7 +832,7 @@
     S.fome = clamp(S.fome - D.games.hungerCost, 0, 100);
     mood(score > 0 ? 6 : -2); addXp(xp); save();
     GAME = null; ghud.hidden = true; $('#actions').hidden = false;
-    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; bctx.clearRect(0, 0, bg.width, bg.height);
+    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; R.crawlAmt = 0; bctx.clearRect(0, 0, bg.width, bg.height);
     if (R.view !== 'fallen') setView('front');
     stage.classList.remove('trench');
     showPanel(record ? 'Novo recorde! 🎉' : 'Fim de jogo', [`Pontos: ${score}`, `Recorde: ${S[best]}`, `+${xp} de afeição`], [
@@ -1073,11 +1084,12 @@
 
   /* ---- Trincheira: ela rasteja; segure para avançar, solte para se abaixar quando vierem os tiros ---- */
   function trenchGame() {
-    setView('crawl'); setRoom('run'); stage.classList.add('trench'); say('trenchStart', true);
+    setView('crawl_c'); setRoom('run'); stage.classList.add('trench'); say('trenchStart', true);
     const G = { dist: 0, goal: 100, lives: 3, hold: false, phase: 'calm', pt: 2.5, inv: 0, ph: 0, prevS: 0,
       over: false, overT: 0, won: false, flash: 0, tracers: [], low: 1, tip: 3 };
-    const glute = curView().parts[0].warps.find((w) => w.key === 'glute_l');
-    function backY() { apply(curView().parts[0].M, glute.cx, glute.cy - glute.ry * 0.9, tmp, 0); return worldToCss(tmp[0], tmp[1]).y; }
+    const gp = curView().parts.find((p) => p.warps.some((w) => w.key === 'glute_l'));
+    const glute = gp.warps.find((w) => w.key === 'glute_l');
+    function backY() { apply(gp.M, glute.cx, glute.cy - glute.ry * 0.9, tmp, 0); return worldToCss(tmp[0], tmp[1]).y; }
     const score = () => Math.floor(G.dist * 10) + (G.won ? 500 + G.lives * 200 : 0);
     return {
       update(dt) {
@@ -1112,6 +1124,7 @@
         R.cam.x = -40 + (moving ? Math.sin(G.ph) * 2 : 0);
         R.cam.y = 10 * G.low - (moving ? Math.abs(Math.sin(G.ph)) * 4 : 0);
         R.cam.lean = moving ? Math.sin(G.ph) * 0.02 : 0;
+        R.crawlPh = G.ph; R.crawlAmt += ((moving ? 1 : 0) - R.crawlAmt) * Math.min(1, dt * 8);
         G.flash = Math.max(0, G.flash - dt);
         G.tip = Math.max(0, G.tip - dt);
         gscore.textContent = Math.floor(G.dist) + ' / ' + G.goal + ' m';
@@ -1168,11 +1181,120 @@
     };
   }
 
+
+  /* ---- Esconde-esconde: ela (silhueta) rasteja pegando chaves; a luz do monstro não pode pegá-la fora dos esconderijos ---- */
+  function hideGame() {
+    setView('crawl'); setRoom('run'); stage.classList.add('trench'); say('hideStart', true);
+    const W = RIG.world;
+    const minX = () => cssRect.x + cssRect.w * 0.1, maxX = () => cssRect.x + cssRect.w * 0.9;
+    const G = { x: 0, dir: 0, face: 1, ph: 0, prevS: 0, lives: 3, keys: 0, goal: 5, key: null, door: false,
+      phase: 'idle', pt: 2.2, beamX: -999, beamV: 0, inv: 0, flash: 0, over: false, overT: 0, won: false, tip: 3 };
+    G.x = minX();
+    const crates = [0.22, 0.5, 0.78].map((f) => ({ f, w: Math.min(80, cssRect.w * 0.2) })); // esconderijos (frações da largura)
+    const crateX = (c) => cssRect.x + cssRect.w * c.f;
+    function newKey() {
+      let x;
+      do { x = minX() + Math.random() * (maxX() - minX()); } while (Math.abs(x - G.x) < 90);
+      G.key = x;
+    }
+    newKey();
+    const hidden = () => crates.some((c) => Math.abs(G.x - crateX(c)) < c.w / 2 - 8);
+    const floorY = () => SH - 20;
+    const score = () => G.keys * 150 + (G.won ? 500 + G.lives * 200 : 0);
+    return {
+      update(dt) {
+        if (G.over) { G.overT -= dt; if (G.overT <= 0) this.finish(); return; }
+        // monstro: parado -> olhos acendem -> varre o chão com a luz
+        G.pt -= dt;
+        if (G.phase === 'idle' && G.pt <= 0) { G.phase = 'warn'; G.pt = 0.8; SFX.play('boo'); }
+        else if (G.phase === 'warn' && G.pt <= 0) {
+          G.phase = 'sweep'; const fromLeft = Math.random() < 0.5;
+          G.beamX = fromLeft ? cssRect.x - 40 : cssRect.x + cssRect.w + 40;
+          G.beamV = (fromLeft ? 1 : -1) * (150 + G.keys * 25 + Math.random() * 60);
+        } else if (G.phase === 'sweep') {
+          G.beamX += G.beamV * dt;
+          if (G.beamX < cssRect.x - 60 || G.beamX > cssRect.x + cssRect.w + 60) { G.phase = 'idle'; G.pt = 1.2 + Math.random() * 2; G.beamX = -999; }
+        }
+        // movimento: segurar lado esquerdo/direito da tela
+        const moving = G.dir !== 0;
+        if (moving) {
+          G.face = G.dir; G.x = clamp(G.x + G.dir * 75 * dt, minX(), maxX()); G.ph += dt * 8;
+          const s = Math.sign(Math.sin(G.ph));
+          if (s !== G.prevS) { G.prevS = s; SP.glute_l.kick(s * 30, 40); SP.chest.kick(0, 25); SP.hair.kick(s * 40, 0); }
+        }
+        // pega chave / porta
+        if (G.key !== null && Math.abs(G.x - G.key) < 26) {
+          G.keys++; SFX.play('coin'); spawn('sparkle', G.key, floorY() - 20, 0, -80, 0.8);
+          if (G.keys >= G.goal) { G.key = null; G.door = true; say('hideDoor', true); } else newKey();
+        }
+        if (G.door && G.x >= maxX() - 4) { G.won = true; G.over = true; G.overT = 1.6; say('hideWin', true); burst('heart', 6); SFX.play('coin'); }
+        // luz pegou ela fora do esconderijo
+        G.inv -= dt;
+        if (G.phase === 'sweep' && G.inv <= 0 && Math.abs(G.beamX - G.x) < 40 && !hidden()) {
+          G.lives--; G.inv = 1.5; G.flash = 0.4; SFX.play('hit'); say('hideCaught', true); bounce(6); SP.glute_l.kick(0, -80);
+          G.x = clamp(G.x - G.face * 60, minX(), maxX());
+          if (G.lives <= 0) { G.over = true; G.overT = 1.5; say('gameOver', true); }
+        }
+        // posição/pose da silhueta
+        R.cam.s = 0.36; R.cam.fx = G.face;
+        R.cam.x = ((G.x - (cssRect.x + cssRect.w / 2)) / cssRect.w) * W[0];
+        R.cam.y = moving ? -Math.abs(Math.sin(G.ph)) * 3 : 0;
+        R.cam.lean = moving ? Math.sin(G.ph) * 0.03 : 0;
+        G.flash = Math.max(0, G.flash - dt); G.tip = Math.max(0, G.tip - dt);
+        gscore.textContent = '🗝️ ' + G.keys + ' / ' + G.goal;
+        glives.textContent = '❤'.repeat(Math.max(0, G.lives)) + '🖤'.repeat(Math.max(0, 3 - G.lives));
+      },
+      drawBack() { // quarto escuro com luar e o monstro no alto
+        const c = bctx, d = fxScale;
+        const g = c.createLinearGradient(0, 0, 0, SH * d);
+        g.addColorStop(0, '#1a1430'); g.addColorStop(0.45, '#5d57a0'); g.addColorStop(0.85, '#7a74bf'); g.addColorStop(1, '#3a3366'); // luar: silhueta aparece
+        c.fillStyle = g; c.fillRect(0, 0, bg.width, bg.height);
+        c.fillStyle = '#5b5a9a55'; c.fillRect(SW * 0.62 * d, SH * 0.12 * d, SW * 0.2 * d, SH * 0.25 * d); // janela
+        const mx = SW / 2 + Math.sin(R.t * 0.5) * SW * 0.2, my = SH * 0.16;
+        c.fillStyle = '#07040f'; c.beginPath(); // corpo do monstro
+        c.ellipse(mx * d, my * d, 70 * d, 52 * d, 0, 0, 6.283);
+        c.moveTo((mx - 50) * d, (my - 30) * d); c.lineTo((mx - 66) * d, (my - 78) * d); c.lineTo((mx - 28) * d, (my - 44) * d);
+        c.moveTo((mx + 50) * d, (my - 30) * d); c.lineTo((mx + 66) * d, (my - 78) * d); c.lineTo((mx + 28) * d, (my - 44) * d);
+        c.fill();
+        const glow = G.phase === 'idle' ? 0.35 : 1;
+        c.fillStyle = `rgba(255,${G.phase === 'idle' ? 80 : 40},60,${glow})`;
+        c.beginPath(); c.arc((mx - 22) * d, (my - 6) * d, 7 * d, 0, 6.283); c.arc((mx + 22) * d, (my - 6) * d, 7 * d, 0, 6.283); c.fill();
+        G.mx = mx; G.my = my;
+      },
+      drawFront() { // luz, esconderijos (na frente dela), chave/porta e alertas
+        const d = fxScale, fy = floorY();
+        if (G.phase === 'sweep') {
+          ctx.fillStyle = 'rgba(255,240,170,0.28)'; ctx.beginPath();
+          ctx.moveTo((G.mx - 14) * d, G.my * d); ctx.lineTo((G.mx + 14) * d, G.my * d);
+          ctx.lineTo((G.beamX + 45) * d, fy * d); ctx.lineTo((G.beamX - 45) * d, fy * d); ctx.fill();
+        }
+        for (const cr of crates) { // caixas
+          const x = crateX(cr), h = 66;
+          ctx.fillStyle = '#4a3a2a'; ctx.strokeStyle = '#140c06'; ctx.lineWidth = 3 * d;
+          ctx.fillRect((x - cr.w / 2) * d, (fy - h) * d, cr.w * d, h * d); ctx.strokeRect((x - cr.w / 2) * d, (fy - h) * d, cr.w * d, h * d);
+          ctx.beginPath(); ctx.moveTo((x - cr.w / 2) * d, (fy - h) * d); ctx.lineTo((x + cr.w / 2) * d, fy * d); ctx.stroke();
+        }
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `${28 * d}px system-ui, sans-serif`;
+        if (G.key !== null) ctx.fillText('🗝️', G.key * d, (fy - 14) * d);
+        if (G.door) ctx.fillText('🚪', (maxX() + 6) * d, (fy - 30) * d);
+        if (G.phase === 'warn') { ctx.font = `bold ${20 * d}px system-ui, sans-serif`; ctx.fillStyle = '#ff5c7a'; ctx.fillText('👀 Esconda-se atrás das caixas!', (SW / 2) * d, SH * 0.34 * d); }
+        else if (G.tip > 0) { ctx.font = `bold ${15 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText('Segure à esquerda ou à direita para rastejar', (SW / 2) * d, SH * 0.34 * d); }
+        if (G.flash > 0) { ctx.fillStyle = `rgba(255,40,60,${G.flash})`; ctx.fillRect(0, 0, fx.width, fx.height); }
+      },
+      down(e) { const c = clientToCss(e.clientX, e.clientY); G.dir = c.x < SW / 2 ? -1 : 1; stage.setPointerCapture(e.pointerId); },
+      up() { G.dir = 0; },
+      cancel() { G.dir = 0; },
+      finish() { endGame('hide', score()); },
+    };
+  }
+
   const GAMES = {
     run: { best: 'bestRun', xpK: 0.08, make: runGame },
     stars: { best: 'bestStars', xpK: 1, make: starsGame },
     rhythm: { best: 'bestRhythm', xpK: 0.004, make: rhythmGame },
     trench: { best: 'bestTrench', xpK: 0.03, make: trenchGame },
+    hide: { best: 'bestHide', xpK: 0.03, make: hideGame },
   };
 
   /* ===================== INTERAÇÕES (bondade / maldade) ===================== */
@@ -1198,7 +1320,7 @@
   }
   function endScene() {
     GAME = null; ghud.hidden = true; $('#actions').hidden = false;
-    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0;
+    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; R.crawlAmt = 0;
     setView('front'); curtain.hidden = true; fade.className = ''; fade.textContent = '';
     bctx.clearRect(0, 0, bg.width, bg.height);
     save();

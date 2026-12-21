@@ -280,6 +280,10 @@ def main(front, blink, sleep, out):
     small["sleep"] = Image.fromarray(a)
 
     view_info = build_views(small)
+    import crawl_rig  # pose rastejando montada da folha de partes
+    crawl = crawl_rig.build(0.42)
+    for cp in crawl:
+        small[cp["name"]] = cp["img"]
 
     # Rubor e sombra: desenhados em pixel art direto na escala do jogo
     small["blush"], blush_xy = make_blush()
@@ -333,6 +337,24 @@ def main(front, blink, sleep, out):
                                        grid=v["grid"], warps=warps, pivot=[x + w / 2, y + h])],
                            head=list(conv(*v["head"])) if not v.get("fit_w") else [round(x + v["head"][0], 2), round(y + v["head"][1] * 0 + h * 0.35, 2)],
                            zones=zones)
+    # rastejando (colorida, articulada): apoiada no chão e centralizada
+    cx0 = min(cp["x"] for cp in crawl); cx1 = max(cp["x"] + cp["img"].width for cp in crawl)
+    cy1 = max(cp["y"] + cp["img"].height for cp in crawl)
+    dx, dy = (world[0] - (cx1 - cx0)) / 2 - cx0, feet - cy1
+    cparts = []
+    for z, cp in enumerate(crawl):
+        n = cp["name"]; x, y = round(cp["x"] + dx), round(cp["y"] + dy)
+        sx, sy = x - (cp["x"] + dx), y - (cp["y"] + dy)  # arredondamento
+        warps = []
+        for w in cp["warps"]:
+            w = dict(w)
+            if "cx" in w: w["cx"] = round(w["cx"] + dx + sx, 2); w["cy"] = round(w["cy"] + dy + sy, 2)
+            warps.append(w)
+        cparts.append(dict(name=n, z=z, parent=cp["parent"], x=x, y=y, w=cp["img"].width, h=cp["img"].height,
+                           u=pos[n][0], v=pos[n][1], grid=list(cp["grid"]), warps=warps,
+                           pivot=[round(cp["pivot"][0] + dx, 2), round(cp["pivot"][1] + dy, 2)]))
+    head = next(c for c in cparts if c["name"] == "c_head")
+    views["crawl_c"] = dict(parts=cparts, head=[head["x"] + head["w"] / 2, head["y"]], zones={})
     rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites, views=views,
                anchors=dict(mouth=[ANCHORS["mouth"][0] / SCALE - ox, ANCHORS["mouth"][1] / SCALE - oy]))
     (out / "rig.json").write_text(json.dumps(rig, indent=1))
