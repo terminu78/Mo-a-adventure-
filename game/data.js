@@ -27,6 +27,8 @@ window.MOA_DATA = Object.freeze({
     shy: ['E-ei... assim eu fico sem graça.', 'Você é ousado, hein?', 'Hmph... só um pouquinho.'],
     annoyed: ['Ei! Mãos quietas!', 'A gente mal se conhece!', 'Calma aí!'],
     spam: ['Já chega, tá?!', 'Para com isso!'],
+    tickle: ['Hihi! Cócegas não!', 'Para, hahaha!'],
+    leg: ['Ei, cuidado com o pé!', 'Quer dançar?'],
     eat: ['Nhom nhom!', 'Delícia!', 'Valeu!'],
     full: ['Tô cheia...', 'Não cabe mais nada!'],
     bathStart: ['Hora do banho? Tá bom~'],
