@@ -22,7 +22,8 @@
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
     sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
     clarPts: 0, clarBest: 0, clarWon: false, clarUp: { sponge: 0, gloves: 0, hand: 0 },
-    camRescued: false, camFriend: false, camBest: 0 };
+    camRescued: false, camFriend: false, camBest: 0,
+    lab: { cr: 0, own: [], bat: {}, cells: 0, day: '', earned: 0, trial: {} } };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -30,9 +31,24 @@
     return (h >>> 0).toString(16);
   }
   const num = (v, a, b, def) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : def);
+  // Casa Mágica: créditos, robôs compradas, bateria de cada uma, estoque de baterias
+  function sanitizeLab(l) {
+    const ids = new Set(D.lab.robots.map((r) => r.id));
+    const o = { cr: D.lab.startCredits, own: [], bat: {}, cells: 0, day: '', earned: 0, trial: {} };
+    if (!l || typeof l !== 'object') return o;
+    o.cr = Math.floor(num(l.cr, 0, 1e7, D.lab.startCredits));
+    o.own = Array.isArray(l.own) ? [...new Set(l.own.filter((id) => ids.has(id)))] : [];
+    for (const id of o.own) o.bat[id] = num(l.bat && l.bat[id], 0, 100, 100);
+    o.cells = Math.floor(num(l.cells, 0, 999, 0));
+    o.day = typeof l.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.day) ? l.day : '';
+    o.earned = Math.floor(num(l.earned, 0, 1e6, 0));
+    if (l.trial && typeof l.trial === 'object') for (const id of ids) if (typeof l.trial[id] === 'string' && l.trial[id].length === 10) o.trial[id] = l.trial[id];
+    return o;
+  }
   function sanitize(d) {
     const s = Object.assign({}, DEFAULT, { t: Date.now() });
     s.clarUp = Object.assign({}, DEFAULT.clarUp); // cópia: compras não mexem no padrão
+    s.lab = sanitizeLab(null);
     if (!d || typeof d !== 'object') return s;
     for (const k of NEEDS) s[k] = num(d[k], 0, 100, DEFAULT[k]);
     s.xp = num(d.xp, 0, 1e6, 0);
@@ -50,6 +66,7 @@
     s.camRescued = d.camRescued === true;
     s.camFriend = s.camRescued && d.camFriend === true; // amiga só depois do resgate
     s.camBest = Math.floor(num(d.camBest, 0, 1e7, 0));
+    s.lab = sanitizeLab(d.lab);
     const up = d.clarUp && typeof d.clarUp === 'object' ? d.clarUp : {};
     s.clarUp = { sponge: Math.floor(num(up.sponge, 0, 5, 0)), gloves: Math.floor(num(up.gloves, 0, 5, 0)), hand: Math.floor(num(up.hand, 0, 5, 0)) };
     s.sound = d.sound !== false;
@@ -1865,7 +1882,19 @@
     if (b.dataset.place === 'clarise') enterClarise();
     else if (b.dataset.place === 'mine') { if (!S.camRescued) enterPlace(mineScene); }
     else if (b.dataset.place === 'camila') { if (S.camRescued) enterPlace(() => camHouse(false)); }
+    else if (b.dataset.place === 'lab') enterLab();
   });
+  /* ---- Casa Mágica Midiática (game/lab.js) ---- */
+  let LAB = null;
+  function enterLab() {
+    if (!LAB) {
+      if (!window.MoaLab || !ASSETS.robos) return toast('Casa Mágica indisponível.');
+      LAB = window.MoaLab({ S, D, save, SFX, toast, clamp, assets: ASSETS.robos,
+        onExit: () => { document.body.classList.remove('inlab'); $('#actions').hidden = false; openMap(); } });
+    }
+    exitSala(); tray.hidden = true; bubble.hidden = true; $('#actions').hidden = true;
+    document.body.classList.add('inlab'); LAB.open();
+  }
   function clarHud(text) { gscore.textContent = text; glives.textContent = ''; }
   function camReset() { R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; }
   function enterClarise() {
@@ -2506,6 +2535,13 @@
   const STEP = 1 / 120;
   function frame(now) {
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    if (LAB && LAB.active) { // laboratório na tela: só ele desenha (o resto pausa, menos as necessidades)
+      LAB.frame(dt);
+      needT += dt; if (needT >= 1) { applyNeeds(needT / 3600); needT = 0; hud(); }
+      saveT += dt; if (saveT > 10) { saveT = 0; save(); }
+      if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.hidden = true; }
+      raf = requestAnimationFrame(frame); return;
+    }
     acc += dt;
     let n = 0;
     while (acc >= STEP && n++ < 8) { physics(STEP); acc -= STEP; }
@@ -2578,6 +2614,13 @@
   /* ===================== INÍCIO ===================== */
   async function loadAssets() {
     const rig = ASSETS.rig || await (await fetch(ASSETS.rigUrl)).json();
+    if (!ASSETS.robos) { // modo de desenvolvimento (game/index.html sem empacotar)
+      try {
+        const cfg = await (await fetch('assets/robos.json')).json(), urls = {};
+        for (const id of Object.keys(cfg)) urls[id] = 'assets/robos/robo' + id.slice(1) + '.png';
+        ASSETS.robos = { cfg, urls };
+      } catch (e) { /* sem robôs: a Casa Mágica avisa */ }
+    }
     const img = new Image();
     // onload (e não img.decode) para funcionar em navegadores antigos
     await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = ASSETS.atlasUrl; });

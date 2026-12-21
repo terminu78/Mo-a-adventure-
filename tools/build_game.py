@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import re
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / 'game'
@@ -23,13 +24,18 @@ def main():
     css = (ROOT / 'style.css').read_text()
     data_js = (ROOT / 'data.js').read_text()
     main_js = (ROOT / 'main.js').read_text()
+    lab_js = (ROOT / 'lab.js').read_text()
+    robos_cfg = json.loads((ROOT / 'assets' / 'robos.json').read_text())
+    robos = {'cfg': robos_cfg, 'urls': {
+        rid: 'data:image/png;base64,' + base64.b64encode((ROOT / 'assets' / 'robos' / f'robo{rid[1:]}.png').read_bytes()).decode()
+        for rid in robos_cfg}}
     rig = json.loads((ROOT / 'assets' / 'rig.json').read_text())
     atlas = base64.b64encode((ROOT / 'assets' / 'atlas.png').read_bytes()).decode()
     # Dados viram JSON (sem </script> possível dentro: '<' é escapado)
-    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas}).replace('<', '\\u003c')
+    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas, 'robos': robos}).replace('<', '\\u003c')
     assets_js = 'window.MOA_ASSETS=' + assets + ';'
 
-    scripts = [assets_js, data_js, main_js]
+    scripts = [assets_js, data_js, lab_js, main_js]
     csp = ("default-src 'none'; img-src data:; style-src " + sha(css) + "; script-src "
            + ' '.join(sha(s) for s in scripts)
            + "; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
@@ -37,13 +43,20 @@ def main():
     html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>',
                   lambda m: f'<meta http-equiv="Content-Security-Policy" content="{csp}">', html)
     html = html.replace('<link rel="stylesheet" href="style.css">', lambda_style(css))
-    html = html.replace('<script src="data.js"></script>\n<script src="main.js"></script>',
+    html = html.replace('<script src="data.js"></script>\n<script src="lab.js"></script>\n<script src="main.js"></script>',
                         ''.join(f'<script>{s}</script>\n' for s in scripts))
     assert 'src="main.js"' not in html and 'href="style.css"' not in html
     out = ROOT / 'dist'
     out.mkdir(exist_ok=True)
     (out / 'moa.html').write_text(html)
     print('ok', out / 'moa.html', f'{len(html) / 1024:.0f} KB')
+
+    # itch.io: zip com index.html na raiz (enviar como "HTML", marcar "This file will be played in the browser")
+    with zipfile.ZipFile(out / 'moa_itch.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+        info = zipfile.ZipInfo('index.html', date_time=(2026, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, html)
+    print('ok', out / 'moa_itch.zip')
 
     # Versão para abrir por link (página do claude.ai): a plataforma já aplica a própria CSP,
     # então a nossa (com hashes) sai para não bloquear o runtime dela.

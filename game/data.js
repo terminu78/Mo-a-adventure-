@@ -87,7 +87,44 @@ window.MOA_DATA = Object.freeze({
     },
   },
 
+  // Casa Mágica Midiática (mapa → 🔮): laboratório onde se testam as robôs do amor.
+  // Moeda própria 💠 (créditos). Preços, bateria e física aqui.
+  lab: {
+    startCredits: 120,
+    dailyBonus: 60,          // 1ª visita de cada dia
+    earnGap: 0.8,            // s mínimos entre créditos ganhos por interação
+    earnCap: 400,            // créditos por dia ganhos testando
+    perDay: 3,               // robôs novas no catálogo por dia
+    trialBattery: 30,        // % da bateria de teste (catálogo)
+    battery: { cost: 40, charge: 100 },
+    drain: { slap: 0.6, kiss: 0.3, squeeze: 0.5, hump: 0.25, grind: 1, twerk: 1.2 }, // % por ação ou por segundo
+    humpPeriod: [1.1, 0.85, 0.65, 0.48, 0.36], // nível 1 (fraco) .. 5 (forte), segundos por estocada
+    maxImports: 12, maxFileMB: 10, importSize: 512,
+    robots: [
+      { id: 'r01', name: 'Lyra', price: 180, line: 'Modelo de quatro apoios. Cuidado: muito sensível.' },
+      { id: 'r02', name: 'Vexa', price: 220, line: 'Pele de porcelana, quadril reforçado.' },
+      { id: 'r03', name: 'Nova', price: 260, line: 'Sorriso de fábrica, juntas com luz.' },
+      { id: 'r04', name: 'Iris', price: 300, line: 'Pisca para todo mundo. Vem com fone.' },
+      { id: 'r05', name: 'Kira', price: 200, line: 'Compacta, fofa e bem acolchoada.' },
+      { id: 'r06', name: 'Ruby', price: 240, line: 'Cabelo de cobre, risada fácil.' },
+      { id: 'r07', name: 'Selene', price: 420, line: 'Edição de luxo. Volume máximo.' },
+      { id: 'r08', name: 'Echo', price: 320, line: 'Responde a cada toque com um eco.' },
+      { id: 'r09', name: 'Pixie', price: 280, line: 'Fone neon e energia de sobra.' },
+      { id: 'r10', name: 'Onyx', price: 360, line: 'Saiu do poço de testes sorrindo.' },
+      { id: 'r11', name: 'Zeta', price: 340, line: 'Faixas de luz nas pernas.' },
+      { id: 'r12', name: 'Aurora', price: 380, line: 'Clássica, elegante, sempre pronta.' },
+    ],
+  },
+
   lines: {
+    lab_hello: ['Bem-vindo à Casa Mágica! Escolha uma robô no catálogo~', 'O laboratório está ligado. Quem vamos testar hoje?'],
+    lab_on: ['Sistema ligado~ ♥', 'Bateria cheia. Pronta para o teste!', 'Olá, testador~'],
+    lab_slap: ['Ai~ registrado!', 'Impacto detectado~', 'Hehe, de novo?'],
+    lab_kiss: ['Mwah~ ♥', 'Beijo salvo na memória~'],
+    lab_low: ['Bateria fraca...', 'Preciso de carga...'],
+    lab_off: ['Desligando...'],
+    lab_trialEnd: ['Fim do teste! Gostou? Me leva pra casa~'],
+    lab_bought: ['Agora sou sua~ ♥', 'Instalação concluída. Sou toda sua!'],
     hello: ['Oi! Senti sua falta.', 'Você voltou!', 'Pronto pra outra aventura?'],
     pat: ['Hehe~ gosto disso.', 'Continua...', 'Que carinho bom!', 'Hmm~'],
     wave: ['Oi oi!', 'Tô aqui!', 'E aí?'],

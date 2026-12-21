@@ -38,9 +38,21 @@
       <button class="place clar" data-place="clarise"><span>🏡</span>Clarise</button>
       <button class="place mine" data-place="mine"><span>🪨</span>Mina</button>
       <button class="place cam" data-place="camila" hidden><span>🏘️</span>Camila</button>
+      <button class="place lab" data-place="lab"><span>🔮</span>Casa Mágica</button>
       <button class="place soon" data-place="soon" disabled><span>🌳</span>Em breve</button>
     </div>
     <div id="panel" hidden></div>
+    <div id="lab" hidden>
+      <canvas id="labgl"></canvas>
+      <canvas id="labfx"></canvas>
+      <div id="labtop"><span id="labname">Casa Mágica</span><span id="labbat"></span><span id="labcr"></span><button id="labexit" aria-label="Voltar">✖</button></div>
+      <div id="labhub"></div>
+      <div id="labbubble" hidden></div>
+      <div id="labbar" hidden></div>
+      <div id="labman" hidden></div>
+      <div id="labpanel" hidden></div>
+      <input type="file" id="labfile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    </div>
   </main>
   <div id="tray" hidden></div>
   <nav id="actions">
@@ -63,6 +75,7 @@
   </div>
 </div>
 <script src="data.js"></script>
+<script src="lab.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
