@@ -237,3 +237,10 @@ button span { display: block; font-size: 20px; }
   .inlab #stage { grid-column: 1; }
   .inlab #hud, .inlab #actions, .inlab #tray { display: none; }
 }
+/* ícones desenhados (sprite) */
+.ico { display: inline-block; width: 1.25em; height: 1.25em; vertical-align: -0.3em; background-image: var(--icons);
+  background-size: 1300% 100%; background-position: calc(var(--i) * 100% / 12) 0; background-repeat: no-repeat; image-rendering: auto; }
+#actions button .ico { display: block; margin: 0 auto 1px; width: 26px; height: 26px; }
+#labcr .ico { width: 1.1em; height: 1.1em; }
+#lab.fam #labcr { display: none; }
+#lab.fam { background: radial-gradient(ellipse at 50% 45%, #3a1f5c 0%, #160d2a 70%); }

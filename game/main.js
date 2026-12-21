@@ -1058,7 +1058,9 @@
     const h = document.createElement('h2'); h.textContent = title; box.appendChild(h);
     for (const l of lines) { const p = document.createElement('p'); p.textContent = l; box.appendChild(p); }
     for (const [label, fn, cls, locked] of buttons) {
-      const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls;
+      const b = document.createElement('button'); if (cls) b.className = cls;
+      const m = /^#(\w+) (.*)$/.exec(label); // '#sword Texto' = ícone desenhado + texto
+      if (m && ICONS.img) b.append(iconEl(m[1]), document.createTextNode(' ' + m[2])); else b.textContent = m ? m[2] : label;
       if (locked) { b.disabled = true; box.appendChild(b); continue; }
       b.addEventListener('click', () => { panel.hidden = true; fn(); }, { once: true });
       box.appendChild(b);
@@ -1071,7 +1073,7 @@
       [`🏃 Corrida  —  recorde ${S.bestRun}`, () => startGame('run')],
       [`⭐ Chuva de estrelas  —  recorde ${S.bestStars}`, () => startGame('stars')],
       [`🎵 Ritmo  —  recorde ${S.bestRhythm}`, () => startGame('rhythm')],
-      [`🪖 Trincheira  —  recorde ${S.bestTrench}`, () => startGame('trench')],
+      [`#sword Trincheira  —  recorde ${S.bestTrench}`, () => startGame('trench')],
       [`👹 Esconde-esconde  —  recorde ${S.bestHide}`, () => startGame('hide')],
       coupleOpen() ? [`💞 Pedidos dela  —  recorde ${S.bestCouple}`, () => startGame('couple'), 'good']
         : [`🔒 Pedidos dela — Nv ${D.love.couple.level} · bondade ${D.love.couple.karma}`, () => {}, 'good', true],
@@ -1251,7 +1253,7 @@
   /* ---- Chuva de estrelas: vista de frente; toque nas estrelas antes de caírem, evite as bombas ---- */
   function starsGame() {
     setView('front'); setRoom('room'); say('starStart', true);
-    const G = { items: [], score: 0, misses: 0, maxMiss: 5, combo: 0, spawnT: 0.5, t: 0 };
+    const G = { items: [], booms: [], score: 0, misses: 0, maxMiss: 5, combo: 0, spawnT: 0.5, t: 0 };
     setGameHud(0, G.maxMiss, G.maxMiss);
     return {
       update(dt) {
@@ -1267,6 +1269,7 @@
           if (it.y > SH + 20 && !it.done) { it.done = true; if (!it.bomb) { G.misses++; G.combo = 0; } }
         }
         G.items = G.items.filter((it) => !it.done && !it.gone);
+        for (const b of G.booms) b.t += dt; G.booms = G.booms.filter((b) => b.t < 0.5);
         setGameHud(G.score, G.maxMiss - G.misses, G.maxMiss);
         if (G.misses >= G.maxMiss) this.finish();
       },
@@ -1276,8 +1279,14 @@
         ctx.font = `${36 * fxScale}px system-ui, sans-serif`;
         for (const it of G.items) {
           ctx.save(); ctx.translate(it.x * fxScale, it.y * fxScale); ctx.rotate(Math.sin(it.rot) * 0.3);
-          ctx.fillText(it.icon, 0, 0); ctx.restore();
+          if (!(it.bomb && drawIcon(ctx, 'bomb', 0, 0, 44 * fxScale))) ctx.fillText(it.icon, 0, 0);
+          ctx.restore();
         }
+        for (const b of G.booms) { // explosão da bomba tocada
+          ctx.globalAlpha = clamp(1 - b.t / 0.5, 0, 1);
+          drawIcon(ctx, 'boom', b.x * fxScale, b.y * fxScale, (50 + b.t * 120) * fxScale);
+        }
+        ctx.globalAlpha = 1;
       },
       down(e) {
         const c = clientToCss(e.clientX, e.clientY);
@@ -1286,6 +1295,7 @@
         if (!best) return;
         best.gone = true;
         if (best.bomb) {
+          G.booms.push({ x: best.x, y: best.y, t: 0 });
           G.misses += 2; G.combo = 0; say('annoyed', true); SFX.play('hit'); burst('anger', 1); R.headTarget = 0.08; R.headHold = 0.8; bounce(5);
           for (let i = 0; i < 6; i++) spawn('anger', best.x, best.y, (Math.random() - 0.5) * 200, (Math.random() - 0.5) * 200, 0.5);
         } else {
@@ -1916,6 +1926,8 @@
         const req = `Nv ${r.level} · bondade ${r.karma}` + (r.humor ? ` · humor ${r.humor}` : '');
         return [open ? `${icon} ${name}` : `🔒 ${name} — ${req}`, () => startScene(fn), 'good', !open];
       });
+    const famOk = S.level >= D.fam.level;
+    btns.push([famOk ? '🍑 Fuckable Ass (por trás)' : `🔒 Fuckable Ass — Nv ${D.fam.level} (quando ela te amar)`, enterFam, 'good', !famOk]);
     btns.push(['😜 Pegadinha (susto)', () => startScene(prankScene), 'evil']);
     const st = S.karma <= L.steal.karma;
     btns.push([st ? '🍩 Roubar o lanche dela' : `🔒 Roubar lanche — maldade ${-L.steal.karma}`, stealSnack, 'evil', !st]);
@@ -1950,14 +1962,27 @@
   });
   /* ---- Casa Mágica Midiática (game/lab.js) ---- */
   let LAB = null;
+  function makeLab() {
+    if (LAB) return true;
+    if (!window.MoaLab || !ASSETS.robos) { toast('Casa Mágica indisponível.'); return false; }
+    LAB = window.MoaLab({ S, D, save, SFX, toast, clamp, assets: ASSETS.robos, icons: { el: iconEl, draw: drawIcon }, nyx: ASSETS.nyxBack,
+      onExit: (fromFam) => {
+        document.body.classList.remove('inlab'); $('#actions').hidden = false;
+        if (fromFam) { setRoom('room'); setView('front'); say('cheer', true); } else openMap();
+      } });
+    return true;
+  }
   function enterLab() {
-    if (!LAB) {
-      if (!window.MoaLab || !ASSETS.robos) return toast('Casa Mágica indisponível.');
-      LAB = window.MoaLab({ S, D, save, SFX, toast, clamp, assets: ASSETS.robos,
-        onExit: () => { document.body.classList.remove('inlab'); $('#actions').hidden = false; openMap(); } });
-    }
+    if (!makeLab()) return;
     exitSala(); tray.hidden = true; bubble.hidden = true; $('#actions').hidden = true;
     document.body.classList.add('inlab'); LAB.open();
+  }
+  // modo Fuckable Ass (Interagir, Nv 6): roda no motor de física da Casa Mágica, sem limite
+  function enterFam() {
+    if (S.level < D.fam.level || !makeLab()) return;
+    exitSala(); tray.hidden = true; bubble.hidden = true; $('#actions').hidden = true;
+    document.body.classList.add('inlab'); LAB.openFam();
+    addXp(2); mood(2);
   }
   function clarHud(text) { gscore.textContent = text; glives.textContent = ''; }
   function camReset() { R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; }
@@ -2690,8 +2715,34 @@
   window.addEventListener('resize', () => RIG && layout());
 
   /* ===================== INÍCIO ===================== */
+  /* ---- ícones desenhados (sprite assets/icons.png, 64px cada; ordem = tools/icons.py) ---- */
+  const ICON_NAMES = ['feed', 'bath', 'sleep', 'turn', 'love', 'sala', 'games', 'map', 'hand', 'sword', 'boom', 'bomb', 'gem'];
+  const ICONS = { img: null, names: ICON_NAMES };
+  function iconEl(name) { // <span class="ico"> com a posição do ícone no sprite
+    const e = document.createElement('span'); e.className = 'ico';
+    e.style.setProperty('--i', String(Math.max(0, ICON_NAMES.indexOf(name)))); return e;
+  }
+  function drawIcon(c, name, x, y, size) { // canvas 2D, centrado; false se o sprite não carregou
+    const i = ICON_NAMES.indexOf(name); if (!ICONS.img || i < 0) return false;
+    c.drawImage(ICONS.img, i * 64, 0, 64, 64, x - size / 2, y - size / 2, size, size); return true;
+  }
+  function loadIcons() {
+    const url = ASSETS.iconsUrl || 'assets/icons.png', img = new Image();
+    img.onload = () => {
+      ICONS.img = img;
+      document.documentElement.style.setProperty('--icons', `url("${url}")`);
+      const map = { feed: 'feed', bath: 'bath', sleep: 'sleep', turn: 'turn', love: 'love', sala: 'sala', games: 'games', map: 'map' };
+      for (const b of document.querySelectorAll('#actions button')) {
+        const sp = b.querySelector('span'), k = map[b.dataset.act]; if (sp && k) sp.replaceWith(iconEl(k));
+      }
+    };
+    img.src = url;
+  }
   async function loadAssets() {
     const rig = ASSETS.rig || await (await fetch(ASSETS.rigUrl)).json();
+    if (!ASSETS.nyxBack) {
+      try { ASSETS.nyxBack = { cfg: await (await fetch('assets/nyx_back.json')).json(), url: 'assets/nyx_back.png' }; } catch (e) { /* sem o modo */ }
+    }
     if (!ASSETS.robos) { // modo de desenvolvimento (game/index.html sem empacotar)
       try {
         const cfg = await (await fetch('assets/robos.json')).json(), urls = {};
@@ -2742,5 +2793,6 @@
     }, { once: true });
   }
 
+  loadIcons();
   loadAssets().then((a) => gate(() => start(a))).catch(() => toast('Erro ao carregar os arquivos do jogo.'));
 })();

@@ -7,7 +7,8 @@
  */
 'use strict';
 window.MoaLab = function createLab(api) {
-  const { S, D, save, SFX, toast, clamp, assets, onExit } = api;
+  const { S, D, save, SFX, toast, clamp, assets, onExit, icons, nyx } = api;
+  const F = D.fam;
   const L = D.lab;
   const $ = (s) => document.querySelector(s);
   const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -131,12 +132,13 @@ window.MoaLab = function createLab(api) {
       void main(){ gl_Position = vec4(p, 0.0, 1.0); vuv = uv; }`));
     gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `
       precision mediump float;
-      uniform sampler2D tex; uniform sampler2D reg; uniform float sil; uniform float gray; uniform float glow; uniform vec2 tx;
+      uniform sampler2D tex; uniform sampler2D reg; uniform float sil; uniform float hide; uniform float gray; uniform float glow; uniform vec2 tx;
       varying vec2 vuv;
       void main(){
         vec4 c = texture2D(tex, vuv);
         if (c.a < 0.5) discard;
         float r = texture2D(reg, vuv).r;
+        if (hide > 0.5 && r < 0.5) discard; // só bunda e pernas
         if (sil > 0.5 && r < 0.5) { // silhueta: preto com contorno (borda do desenho)
           float e = texture2D(tex, vuv + vec2(tx.x, 0.0)).a * texture2D(tex, vuv - vec2(tx.x, 0.0)).a
                   * texture2D(tex, vuv + vec2(0.0, tx.y)).a * texture2D(tex, vuv - vec2(0.0, tx.y)).a;
@@ -148,7 +150,7 @@ window.MoaLab = function createLab(api) {
         gl_FragColor = vec4(c.rgb, 1.0);
       }`));
     gl.linkProgram(prog); gl.useProgram(prog);
-    for (const n of ['tex', 'reg', 'sil', 'gray', 'glow', 'tx']) U[n] = gl.getUniformLocation(prog, n);
+    for (const n of ['tex', 'reg', 'sil', 'hide', 'gray', 'glow', 'tx']) U[n] = gl.getUniformLocation(prog, n);
     gl.uniform1i(U.tex, 0); gl.uniform1i(U.reg, 1);
     vbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbuf); gl.bufferData(gl.ARRAY_BUFFER, verts.byteLength, gl.DYNAMIC_DRAW);
     const idx = [];
@@ -171,7 +173,7 @@ window.MoaLab = function createLab(api) {
   // cur: { kind: 'robot'|'import', id, name, cfg, iw, ih, canvas (imagem já recortada), alpha, trial, rec (import) }
   let cur = null, active = false, mode = 'hub';
   const st = { // estado da física e das interações
-    firm: 0.4, sil: true, hump: 0, grind: false, twerk: false, ph: 0, humpT: 0, glow: 0, gray: 0, off: false,
+    firm: 0.4, sil: true, hide: false, deep: false, invis: false, climax: 0, climaxCd: 0, deepPh: 0, invT: 0, hump: 0, grind: false, twerk: false, ph: 0, humpT: 0, glow: 0, gray: 0, off: false,
     body: { x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, kx: 0, ky: 0, kr: 0, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0 },
     springs: [], dents: [], marks: [], parts: [], anim: null, lowSaid: false, t: 0,
   };
@@ -258,6 +260,7 @@ window.MoaLab = function createLab(api) {
     const b = st.body; Object.assign(b, { x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, kx: 0, ky: 0, kr: 0, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0 });
     st.springs.forEach((s) => Object.assign(s, { x: 0, y: 0, vx: 0, vy: 0, s: 0, vs: 0, tx: null, ty: 0, ts: 0 }));
     st.dents = []; st.marks = []; st.parts = []; st.hump = 0; st.grind = false; st.twerk = false; st.anim = null; st.glow = 0;
+    st.deep = false; st.invis = false; st.climax = 0; st.climaxCd = 0; st.deepPh = 0; st.invT = 0;
   }
   async function loadImage(url) {
     const img = new Image();
@@ -278,6 +281,14 @@ window.MoaLab = function createLab(api) {
     cur = { kind: 'import', id: o.id, name: o.name, iw: bmp.width, ih: bmp.height, rec: o, cfg: cleanCfg(o.cfg, IMPORT_DEF) };
     startPlay(bmp);
     if (manual) enterManual();
+  }
+  async function openNyx() { // modo Fuckable Ass: imagem própria, sem bateria nem créditos
+    if (!nyx) { toast('Imagem do modo não encontrada.'); return false; }
+    const img = await loadImage(nyx.url);
+    cur = { kind: 'nyx', id: 'nyx', name: 'Nyx 🍑', iw: img.width, ih: img.height, cfg: cleanCfg(null, Object.assign({ bg: 0 }, nyx.cfg)) };
+    startPlay(img); st.hide = true; st.sil = false; playBar();
+    if (!S.partner) { S.partner = 2; pLabel(); } // neste modo o parceiro aparece (troque no 👤)
+    say('fam_start'); return true;
   }
   function startPlay(src) {
     initGL();
@@ -429,14 +440,16 @@ window.MoaLab = function createLab(api) {
       drain(L.drain.grind * dt); if (Math.random() < dt * 1.5) earn(1);
       if (Math.random() < dt * 2) heart();
     }
+    if (isNyx()) famStep(dt);
     if (!st.off && st.hump > 0) {
       st.humpT -= dt;
-      if (st.humpT <= 0) { st.humpT = L.humpPeriod[st.hump - 1]; humpHit(st.hump); }
+      if (st.humpT <= 0) { st.humpT = periods()[st.hump - 1]; humpHit(st.hump); }
     }
     // corpo (mola) + cinemático; a aceleração total mexe os glúteos pela inércia
     const bk = 110, bc = 10;
     B.vx += (-bk * B.x - bc * B.vx) * dt; B.vy += (-bk * B.y - bc * B.vy) * dt; B.vr += (-bk * B.r - bc * B.vr) * dt;
     B.x += B.vx * dt; B.y += B.vy * dt; B.r += B.vr * dt;
+    if (st.deep) { const [tx2, ty2] = thrustDir(), d = Math.pow(Math.sin(st.deepPh * Math.PI), 2), u2 = cur.ih / 384; kx += tx2 * d * 14 * u2; ky += ty2 * d * 14 * u2; }
     B.kx += (kx - B.kx) * Math.min(1, dt * 30); B.ky += (ky - B.ky) * Math.min(1, dt * 30); B.kr += (kr - B.kr) * Math.min(1, dt * 30);
     const tx = B.x + B.kx, ty = B.y + B.ky;
     const vx = (tx - (B.lx || 0)) / dt, vy = (ty - (B.ly || 0)) / dt;
@@ -459,6 +472,48 @@ window.MoaLab = function createLab(api) {
     for (const dn of st.dents) dn.k += (dn.tk - dn.k) * Math.min(1, dt * 8);
     st.dents = st.dents.filter((d) => d.tk > 0 || d.k > 0.01);
   }
+  const isNyx = () => cur && cur.kind === 'nyx';
+  const periods = () => (isNyx() ? F.periods : L.humpPeriod);
+  /* ---- modo Fuckable Ass: empurrão fundo, invisível e clímax ---- */
+  function famStep(dt) {
+    const unit = cur.ih / 384, [tx, ty] = thrustDir(), [cx, cy] = centroid();
+    if (st.deep) { // entra devagar, segura, sai: a bunda achata e o corpo vai junto
+      const prev = st.deepPh; st.deepPh = (st.deepPh + dt / F.deep) % 1;
+      const d = Math.pow(Math.sin(st.deepPh * Math.PI), 2);
+      st.springs.forEach((sp) => { sp.ts = d * 0.3; });
+      if (prev < 0.5 && st.deepPh >= 0.5) { SFX.play('thump'); ring(cx, cy, 0.9); if (Math.random() < 0.5) SFX.play('sigh'); if (Math.random() < 0.3) say('fam_deep'); heart(); }
+    }
+    if (st.invis) { // ninguém à vista, mas ela sente: o centro afunda no ritmo e ondas saem dali
+      st.invT -= dt;
+      if (st.invT <= 0) {
+        st.invT = F.invis;
+        const dn = { x: P.slot[0], y: P.slot[1], r: Math.min(P.bumps[0].rx, P.bumps[0].ry) * 0.9, k: 0, tk: 0.45, life: 0.22 };
+        st.dents.push(dn); ring(P.slot[0], P.slot[1], 0.7);
+        st.body.vx += tx * 60 * unit; st.body.vy += ty * 60 * unit;
+        st.springs.forEach((sp) => { sp.vs += 1.8; sp.vy += (Math.random() - 0.5) * 50; });
+        SFX.play('thump'); if (Math.random() < 0.25) SFX.play('sigh');
+      }
+      for (const dn of st.dents) if (dn.life !== undefined) { dn.life -= dt; if (dn.life <= 0) dn.tk = 0; }
+    }
+    if (st.climax > 0) { // tremedeira, brilho e corações; depois relaxa
+      st.climax -= dt;
+      const k = clamp(st.climax / F.climax, 0, 1);
+      if (Math.random() < dt * 30) st.springs.forEach((sp) => { sp.vx += (Math.random() - 0.5) * 260 * k * unit; sp.vy += (Math.random() - 0.5) * 260 * k * unit; sp.vs += (Math.random() - 0.3) * 3 * k; });
+      st.body.vx += (Math.random() - 0.5) * 900 * k * dt * unit; st.body.vy += (Math.random() - 0.5) * 900 * k * dt * unit;
+      st.glow = 0.25 + 0.25 * Math.sin(st.t * 20) * k;
+      if (Math.random() < dt * 10 * k) heart();
+      if (Math.random() < dt * 1.6 * k) SFX.play('sigh');
+      if (st.climax <= 0) { st.glow = 0; st.hump = 0; st.twerk = false; st.deep = false; st.invis = false; say('fam_after'); playBar(); }
+    }
+    st.climaxCd = Math.max(0, st.climaxCd - dt);
+  }
+  function climax() {
+    if (st.climax > 0 || st.climaxCd > 0) return;
+    st.climax = F.climax; st.climaxCd = F.climax + F.climaxCd;
+    say('fam_climax'); SFX.play('sigh'); SFX.play('slap');
+    for (let k = 0; k < 10; k++) heart();
+    const [cx, cy] = centroid(); ring(cx, cy, 1.4);
+  }
   function humpHit(level) {
     const [tx, ty] = thrustDir(), v = (50 + level * 22) * (cur.ih / 384);
     st.body.vx += tx * v; st.body.vy += ty * v;
@@ -467,7 +522,8 @@ window.MoaLab = function createLab(api) {
     const [cx, cy] = centroid(); ring(cx, cy, 0.5 + level * 0.12);
     if (Math.random() < 0.35 + level * 0.08) heart();
     drain(L.drain.hump * (0.6 + level * 0.25)); earn(1);
-    if (Math.random() < 0.12) say('lab_slap');
+    if (Math.random() < 0.12) say(isNyx() ? 'fam_pound' : 'lab_slap');
+    if (isNyx() && level >= 3 && Math.random() < 0.3) SFX.play('sigh');
   }
 
   /* ===================== EFEITOS (canvas 2D) ===================== */
@@ -482,7 +538,7 @@ window.MoaLab = function createLab(api) {
     for (const m of st.marks) {
       m.t += dt; deform(m.x, m.y, 1, out2); const [x, y] = toScreen(out2[0], out2[1]);
       c.globalAlpha = clamp(1 - m.t / 1.6, 0, 1) * 0.7;
-      c.save(); c.translate(x, y); c.rotate(m.rot); c.font = `${Math.round(30 * m.p + 22)}px system-ui, sans-serif`; c.fillText('✋', 0, 0); c.restore();
+      c.save(); c.translate(x, y); c.rotate(m.rot); c.font = `${Math.round(30 * m.p + 22)}px system-ui, sans-serif`; if (!(icons && icons.draw(c, 'hand', 0, 0, 30 * m.p + 26))) c.fillText('✋', 0, 0); c.restore();
     }
     st.marks = st.marks.filter((m) => m.t < 1.6);
     for (const p of st.parts) {
@@ -501,13 +557,20 @@ window.MoaLab = function createLab(api) {
   // parceiro (👤): silhueta na frente, cilindro atrás (a ponta some no corpo); segue o hump/encoxada
   function drawPartner(dt) {
     bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.clearRect(0, 0, view.W, view.H);
-    if (!PT || !S.partner || st.off || !P.bumps.length) return;
-    if (st.hump > 0) PS.d = Math.pow(clamp(1 - st.humpT / L.humpPeriod[st.hump - 1], 0, 1), 2);
+    if (!PT || !S.partner || st.off || !P.bumps.length || st.invis) return;
+    if (st.deep) PS.d = Math.pow(Math.sin(st.deepPh * Math.PI), 2);
+    else if (st.hump > 0) PS.d = Math.pow(clamp(1 - st.humpT / periods()[st.hump - 1], 0, 1), 2);
     else if (st.grind) PS.d = 0.8 + 0.2 * Math.sin(st.t * 2.4);
     else { // ritmo próprio, de leve
       PS.ph += dt * Math.PI * 2 * 1.1; PS.d = Math.pow((1 - Math.cos(PS.ph)) / 2, 1.5);
       if (PS.d > 0.92 && !PS.peak) { PS.peak = true; st.springs.forEach((sp) => { sp.vs += 1.2; sp.vy += 40; }); drain(L.drain.hump * 0.3); }
       else if (PS.d < 0.5) PS.peak = false;
+    }
+    if (isNyx()) { // vista de trás: vem do lado do jogador até a entrada (slot)
+      deform(P.slot[0], P.slot[1], 1, out2); const [ex, ey] = toScreen(out2[0], out2[1]), size = cur.ih * view.s;
+      if (S.partner === 2) PT.cylinderFront(ctx, ex, ey, ex + size * 0.05, view.H + size * 0.1, size, PS.d);
+      else PT.manFront(ctx, ex, ey, size, PS.d, 0.42);
+      return;
     }
     const [cx, cy] = centroid(); deform(cx, cy, 1, out2); const [x, y] = toScreen(out2[0], out2[1]);
     const size = cur.ih * view.s * 0.6, flip = P.head[0] > cx; // ele fica do lado oposto ao rosto
@@ -573,7 +636,7 @@ window.MoaLab = function createLab(api) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texImg);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texReg);
-    gl.uniform1f(U.sil, st.sil ? 1 : 0); gl.uniform1f(U.gray, st.gray); gl.uniform1f(U.glow, st.glow);
+    gl.uniform1f(U.sil, st.sil ? 1 : 0); gl.uniform1f(U.hide, st.hide ? 1 : 0); gl.uniform1f(U.gray, st.gray); gl.uniform1f(U.glow, st.glow);
     gl.drawElements(gl.TRIANGLES, G * G * 6, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -766,21 +829,46 @@ window.MoaLab = function createLab(api) {
   /* ===================== INTERFACE (DOM) ===================== */
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, fn, cls) { const b = el('button', cls, text); b.addEventListener('click', (e) => { e.stopPropagation(); SFX.play('ui'); fn(b); }); return b; }
+  let crTxt = null;
   function topLine() {
-    topCr.textContent = '💠 ' + LS.cr;
+    if (icons && !crTxt) { crTxt = document.createTextNode(''); topCr.replaceChildren(icons.el('gem'), crTxt); }
+    if (crTxt) crTxt.data = ' ' + LS.cr; else topCr.textContent = '💠 ' + LS.cr;
     if (!cur || mode === 'hub') { topName.textContent = 'Casa Mágica'; topBat.textContent = '🔋×' + LS.cells; return; }
     topName.textContent = cur.name + (cur.trial ? ' (teste)' : '');
-    topBat.textContent = cur.kind === 'robot' ? '🔋 ' + Math.ceil(batteryOf()) + '%' : '🖼️';
+    topBat.textContent = cur.kind === 'robot' ? '🔋 ' + Math.ceil(batteryOf()) + '%' : cur.kind === 'nyx' ? '♾️' : '🖼️';
   }
   function setMode(m) {
     mode = m;
-    root.className = m === 'hub' ? 'hub' : 'play';
+    root.className = (m === 'hub' ? 'hub' : 'play') + (cur && cur.kind === 'nyx' && m !== 'hub' ? ' fam' : '');
     hub.hidden = m !== 'hub'; bar.hidden = m !== 'play'; man.hidden = m !== 'manual';
     glc.hidden = m === 'hub'; backc.hidden = m === 'hub'; bubble.hidden = true; zoomBox.hidden = m === 'hub';
     if (m === 'hub') { cur = null; drag = null; edit = null; }
     topLine();
   }
+  function famBar() {
+    bar.replaceChildren();
+    const r1 = el('div', 'row'), r2 = el('div', 'row');
+    const stopOthers = (keep) => { if (keep !== 'hump') st.hump = 0; if (keep !== 'deep') { st.deep = false; st.springs.forEach((s) => { s.ts = 0; }); } };
+    r1.append(
+      btn(st.hump ? `🍑 Pounding ${st.hump}/4` : '🍑 Pounding', () => { stopOthers('hump'); st.hump = (st.hump + 1) % 5; st.humpT = 0; playBar(); }, st.hump ? 'on' : ''),
+      btn('🔁 Twerk', () => { st.twerk = !st.twerk; playBar(); }, st.twerk ? 'on' : ''),
+      btn('⬇️ Deep push', () => { stopOthers('deep'); st.deep = !st.deep; st.deepPh = 0; playBar(); }, st.deep ? 'on' : ''),
+      btn('👻 Invisível', () => { st.invis = !st.invis; st.invT = 0; if (st.invis) say('fam_invis'); playBar(); }, st.invis ? 'on' : ''),
+    );
+    const sl = el('label', 'firm'); sl.append(el('span', null, '🍮'));
+    const rng = el('input'); rng.type = 'range'; rng.min = 0; rng.max = 100; rng.value = Math.round(st.firm * 100);
+    rng.setAttribute('aria-label', 'Flácida ou durinha');
+    rng.addEventListener('input', () => { st.firm = clamp(rng.value / 100, 0, 1); });
+    sl.append(rng, el('span', null, '🍑'));
+    const vis = st.hide ? '🙈 Só bunda' : st.sil ? '👤 Contorno' : '🎨 Corpo todo';
+    r2.append(sl,
+      btn(vis, () => { if (st.hide) { st.hide = false; st.sil = true; } else if (st.sil) st.sil = false; else st.hide = true; playBar(); }, st.hide ? 'on' : ''),
+      btn('💥 Clímax', () => climax(), st.climax > 0 ? 'on' : ''),
+    );
+    bar.append(r1, r2); topLine();
+  }
   function playBar() {
+    if (isNyx()) return famBar();
     bar.replaceChildren();
     const r1 = el('div', 'row'), r2 = el('div', 'row');
     const off = st.off;
@@ -955,6 +1043,7 @@ window.MoaLab = function createLab(api) {
   $('#labexit').addEventListener('click', (e) => {
     e.stopPropagation(); SFX.play('ui');
     if (mode === 'manual') { setMode('play'); playBar(); layout(); return; }
+    if (mode === 'play' && isNyx()) { close(); return; }
     if (mode === 'play') { save(); setMode('hub'); return; }
     close();
   });
@@ -967,7 +1056,11 @@ window.MoaLab = function createLab(api) {
     if (dailyCheck()) toast(`Bônus do dia: 💠 +${L.dailyBonus}`);
     topLine();
   }
-  function close() { save(); active = false; root.hidden = true; panel.hidden = true; setMode('hub'); onExit(); }
+  function close() { const fromNyx = isNyx(); save(); active = false; root.hidden = true; panel.hidden = true; setMode('hub'); onExit(fromNyx); }
+  async function openFam() { // entra direto no modo (sem o hub da Casa Mágica)
+    active = true; root.hidden = false; root.classList.add('fam');
+    if (!(await openNyx())) close();
+  }
   let topT = 0;
   function frame(dt) {
     if (!active) return;
@@ -981,5 +1074,5 @@ window.MoaLab = function createLab(api) {
     if (bubbleT > 0) { bubbleT -= dt; if (bubbleT <= 0) bubble.hidden = true; else placeBubble(); }
     topT -= dt; if (topT <= 0) { topT = 0.25; topLine(); }
   }
-  return { open, frame, get active() { return active; } };
+  return { open, openFam, frame, get active() { return active; } };
 };

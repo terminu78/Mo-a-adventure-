@@ -17,3 +17,7 @@
 - Parceiro opcional (botão 👤 nos minigames e na Casa Mágica): silhueta masculina translúcida ou cilindro translúcido (`game/partner.js`).
 - Casa Mágica: zoom com roda do mouse, pinça ou botões ＋ － ⟲.
 - Executável Windows: `tools/build_windows.sh electron-vX-win32-x64.zip` (zip oficial conferido pelo SHASUMS256.txt) → `game/dist/windows/MoaAdventure-win64.zip` (não vai para o git). O app (`tools/desktop/main.js`) roda sem Node na página, com sandbox, sem internet e sem novas janelas.
+
+## Ícones e modo Fuckable Ass
+- Ícones desenhados: `python3 tools/icons.py` recorta `art/source/icons/icones.webp` em `game/assets/icons.png` (botões, bomba/explosão, Trincheira, tapa, créditos).
+- Modo Fuckable Ass (Interagir, ❤ Nv 6, `D.fam`): Nyx deitada de costas (`art/source/nyx_costas_deitada.png` → `python3 tools/nyx_back.py` → `game/assets/nyx_back.*`). Roda no motor da Casa Mágica, só bunda e pernas visíveis (cabeça/braços escondíveis), sem bateria e sem limite: Pounding em 4 velocidades, Twerk, Deep push, Invisível, Clímax; parceiro cilindro ou corpo (👤), zoom e firmeza.

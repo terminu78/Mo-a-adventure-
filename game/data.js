@@ -87,6 +87,10 @@ window.MOA_DATA = Object.freeze({
     },
   },
 
+  // Modo "Fuckable Ass" (Interagir, Nv 6): Nyx deitada de costas, só bunda e pernas animadas, infinito.
+  // periods = segundos entre estocadas nas 4 velocidades; deep = ciclo do empurrão fundo; climax = duração
+  fam: { level: 6, periods: [0.95, 0.62, 0.4, 0.24], deep: 1.8, invis: 0.75, climax: 4, climaxCd: 6 },
+
   // Casa Mágica Midiática (mapa → 🔮): laboratório onde se testam as robôs do amor.
   // Moeda própria 💠 (créditos). Preços, bateria e física aqui.
   lab: {
@@ -117,6 +121,12 @@ window.MOA_DATA = Object.freeze({
   },
 
   lines: {
+    fam_start: ['Assim, por trás... do jeitinho que você gosta~', 'Vem... tô te esperando.'],
+    fam_pound: ['Mais forte!', 'Não para!', 'Isso... assim!', 'Aaah~'],
+    fam_deep: ['Tão fundo...', 'Hmm... devagar assim~'],
+    fam_invis: ['Quem tá aí?! Hihi~', 'Não vejo nada... mas sinto tudo!'],
+    fam_climax: ['Aaaah~! ♥', 'Eu... não aguento mais~ ♥'],
+    fam_after: ['Uau... você me deixou tremendo~', 'De novo? Hihi~'],
     lab_hello: ['Bem-vindo à Casa Mágica! Escolha uma robô no catálogo~', 'O laboratório está ligado. Quem vamos testar hoje?'],
     lab_on: ['Sistema ligado~ ♥', 'Bateria cheia. Pronta para o teste!', 'Olá, testador~'],
     lab_slap: ['Ai~ registrado!', 'Impacto detectado~', 'Hehe, de novo?'],

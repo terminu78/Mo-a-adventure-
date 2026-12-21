@@ -30,10 +30,12 @@ def main():
     robos = {'cfg': robos_cfg, 'urls': {
         rid: 'data:image/png;base64,' + base64.b64encode((ROOT / 'assets' / 'robos' / f'robo{rid[1:]}.png').read_bytes()).decode()
         for rid in robos_cfg}}
+    b64 = lambda f: 'data:image/png;base64,' + base64.b64encode((ROOT / 'assets' / f).read_bytes()).decode()
+    nyx_back = {'cfg': json.loads((ROOT / 'assets' / 'nyx_back.json').read_text()), 'url': b64('nyx_back.png')}
     rig = json.loads((ROOT / 'assets' / 'rig.json').read_text())
     atlas = base64.b64encode((ROOT / 'assets' / 'atlas.png').read_bytes()).decode()
     # Dados viram JSON (sem </script> possível dentro: '<' é escapado)
-    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas, 'robos': robos}).replace('<', '\\u003c')
+    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas, 'robos': robos, 'nyxBack': nyx_back, 'iconsUrl': b64('icons.png')}).replace('<', '\\u003c')
     assets_js = 'window.MOA_ASSETS=' + assets + ';'
 
     scripts = [assets_js, data_js, partner_js, lab_js, main_js]
