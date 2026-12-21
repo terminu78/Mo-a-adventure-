@@ -115,8 +115,21 @@ def build(scale, layout=None, sheet=None, box=None, prefix="c_", bright=False):
             msk = Image.new("L", img.size, 0)
             ImageDraw.Draw(msk).polygon([(x - bx, y - by) for x, y in e["fill"]], fill=255)
             a = np.asarray(img).copy(); hole = (np.asarray(msk) > 0) & (a[..., 3] > 0)
-            _, (iy, ix) = ndimage.distance_transform_edt(hole | (a[..., 3] == 0), return_indices=True)
-            a[hole] = a[iy[hole], ix[hole]]; img = Image.fromarray(a)
+            if e.get("fill_color"):  # cor lisa (sem puxar o contorno escuro para dentro)
+                a[hole, :3] = e["fill_color"]
+            else:
+                _, (iy, ix) = ndimage.distance_transform_edt(hole | (a[..., 3] == 0), return_indices=True)
+                a[hole] = a[iy[hole], ix[hole]]
+            img = Image.fromarray(a)
+        if e.get("patch"):  # pinta um pedaço novo (ex.: vão entre as coxas): (polígono, cor), coords da folha
+            from PIL import ImageDraw
+            a = np.asarray(img).copy()
+            for poly, col in e["patch"]:
+                msk = Image.new("L", img.size, 0)
+                ImageDraw.Draw(msk).polygon([(x - bx, y - by) for x, y in poly], fill=255)
+                m = np.asarray(msk) > 0
+                a[m, :3] = col; a[m, 3] = 255
+            img = Image.fromarray(a)
         k = e.get("scale", 1)  # alonga um membro (proporção da silhueta)
         if k != 1:
             img = img.resize((round(img.width * k), round(img.height * k)), Image.NEAREST)

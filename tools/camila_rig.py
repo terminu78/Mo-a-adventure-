@@ -27,8 +27,10 @@ KNEE_L, KNEE_R = (388, 784), (760, 784)  # um pouco acima do pino: a canela entr
 LEG_L, LEG_R = (300, 944), (549, 944)
 CUT = {"head": [(146, 224), (184, 224), (184, 244), (146, 244)],
        "torso": [(126, 334), (168, 334), (168, 360), (126, 360)],
+       # quadril cortado logo acima das tampas escuras das coxas (e dos pinos): a coxa continua por baixo
        "hip": [[(94, 626), (136, 626), (136, 660), (94, 660)],
-               [(66, 794), (106, 794), (106, 840), (66, 840)], [(170, 794), (212, 794), (212, 840), (170, 840)]],
+               [(10, 776), (36, 776), (50, 769), (70, 768), (90, 772), (110, 779), (128, 790), (133, 806), (140, 806), (145, 790),
+                (150, 777), (170, 769), (190, 767), (210, 770), (230, 777), (262, 786), (262, 860), (10, 860)]],
        "armL": [(500, 352), (530, 352), (530, 388), (500, 388)],
        "armR": [(614, 352), (644, 352), (644, 388), (614, 388)],
        "thighL": [(362, 796), (402, 796), (402, 840), (362, 840)],
@@ -43,9 +45,12 @@ BOUNDS = {"S": (1.4, 2.0), "hip": (-12, 12), "torso": (-15, 15), "head": (-20, 2
           "thighL": (5, 60), "thighR": (-60, -5), "legL": (-30, 30), "legR": (-30, 30),
           "hipL_dx": (-15, 15), "hipL_dy": (-20, 10), "hipR_dx": (-15, 15), "hipR_dy": (-20, 10)}
 CONTACTS = []
-# soquetes escuros no topo das coxas: viram calça (só o quadril cobre a junta)
-SOCKET = {"thighL": [(436, 640), (512, 640), (512, 720), (436, 720)],
-          "thighR": [(624, 640), (700, 640), (700, 720), (624, 720)]}
+# soquetes escuros no topo das coxas: viram calça na sombra (cor lisa; o quadril cobre a junta)
+SOCKET = {"thighL": [(430, 626), (520, 626), (520, 730), (430, 730)],
+          "thighR": [(616, 626), (706, 626), (706, 730), (616, 730)]}
+PANTS_SHADE = (97, 40, 129)
+# vão entre as coxas logo abaixo do gancho (o quadril cortado não cobre mais): sombra da calça
+CROTCH = [([(126, 786), (148, 786), (137, 812)], (57, 27, 102))]
 
 
 def make_layout(P=None):
@@ -69,11 +74,11 @@ def make_layout(P=None):
         dict(name="legR", part="legR", anchor=LEG_R, parent="thighR_ref", at=KNEE_R, ang=P["legR"],
              cut=CUT["legR"], rig_parent="thighR"),
         dict(name="thighL", part="thighL", anchor=THIGH_L, parent="hip_ref", at=hl, ang=P["thighL"], rig_parent="hip",
-             cut=CUT["thighL"], fill=SOCKET["thighL"], grid=(3, 5), bump=dict(key="thigh_l", c=(430, 730), r=(60, 80))),
+             cut=CUT["thighL"], fill=SOCKET["thighL"], fill_color=PANTS_SHADE, grid=(3, 5), bump=dict(key="thigh_l", c=(430, 730), r=(60, 80))),
         dict(name="thighR", part="thighR", anchor=THIGH_R, parent="hip_ref", at=hr, ang=P["thighR"], rig_parent="hip",
-             cut=CUT["thighR"], fill=SOCKET["thighR"], grid=(3, 5), bump=dict(key="thigh_r", c=(715, 730), r=(60, 80))),
+             cut=CUT["thighR"], fill=SOCKET["thighR"], fill_color=PANTS_SHADE, grid=(3, 5), bump=dict(key="thigh_r", c=(715, 730), r=(60, 80))),
         dict(name="hip", part="hip", anchor=HIP_WAIST, target=(P["tx"], P["ty"]), ang=P["hip"], grid=(8, 8),
-             cut=CUT["hip"], bump=dict(key="glute_l", c=(80, 745), r=(62, 62))),
+             cut=CUT["hip"], patch=CROTCH, bump=dict(key="glute_l", c=(80, 745), r=(62, 62))),
         dict(name="torso", part="torso", anchor=TORSO_WAIST, parent="hip", at=HIP_WAIST, ang=P["torso"],
              cut=CUT["torso"], grid=(4, 4), bump=dict(key="chest", c=(110, 440), r=(80, 50))),
         dict(name="armR", part="armR", anchor=ARM_R, parent="torso", at=SHOULDER_R, ang=P["armR"], cut=CUT["armR"]),
