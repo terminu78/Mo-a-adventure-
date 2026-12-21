@@ -125,6 +125,12 @@ button span { display: block; font-size: 20px; }
 #map .place.home { background: #4a2f7aee; left: 22%; top: 64%; }
 #map .place.clar { left: 66%; top: 32%; }
 #map .place.soon { left: 72%; top: 76%; }
+#map .place.mine { background: #3a3036ee; left: 24%; top: 26%; }
+#map .place.cam { left: 46%; top: 88%; }
+#map .place[hidden] { display: none; }
+#stage.mine { background: #241c1e; }
+#stage.camhouse { background: linear-gradient(#5a3a5e 0 70%, #3d2a2e 70%); }
+#stage.curtain { background: #6a2c44; }
 #stage.kitchen { background:
   linear-gradient(#0000 74%, #6b4a32 74%, #7d573a 100%),
   repeating-linear-gradient(90deg, #e6c79a 0 26px, #dcbb8c 26px 52px); }
@@ -133,3 +139,4 @@ button span { display: block; font-size: 20px; }
 #clarbar button { flex: 1; font-size: 10px; padding: 4px 0; }
 #clarbar button span { font-size: 18px; }
 #clarbar button:disabled { opacity: .5; }
+#clarbar button.on { outline: 2px solid #ff8fc8; }

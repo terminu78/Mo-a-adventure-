@@ -157,6 +157,12 @@ if __name__ == "__main__":
                      legL=6, legR=6, hipL_dx=8, hipL_dy=8, hipR_dx=8, hipR_dy=8)
         print(fit_chain(C.make_layout, C.POSE, steps, C.SHEET, C.BOX, C.SIL, cell=8, bounds=C.BOUNDS,
                         contacts=C.CONTACTS, bright=True))
+    elif sys.argv[1:] == ["camila"]:
+        import camila_rig as C
+        steps = dict(S=0.1, hip=5, tx=15, ty=15, torso=5, head=5, armL=8, armR=8, thighL=6, thighR=6,
+                     legL=6, legR=6, hipL_dx=6, hipL_dy=6, hipR_dx=6, hipR_dy=6)
+        print(fit_chain(C.make_layout, C.POSE, steps, C.SHEET, C.BOX, C.SIL, cell=8, bounds=C.BOUNDS,
+                        contacts=C.CONTACTS, bright=C.TINT))
     elif sys.argv[1:] == ["sit"]:
         import sit_rig
         fit_all(sit_rig.SHEET, sit_rig.BOX, sit_rig.REF, sit_rig.REF_SCALE, sit_rig.GUESS, bright=True)

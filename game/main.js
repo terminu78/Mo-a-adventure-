@@ -21,7 +21,8 @@
   const NEEDS = ['fome', 'higiene', 'energia', 'humor'];
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
     sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
-    clarPts: 0, clarBest: 0, clarWon: false, clarUp: { sponge: 0, gloves: 0, hand: 0 } };
+    clarPts: 0, clarBest: 0, clarWon: false, clarUp: { sponge: 0, gloves: 0, hand: 0 },
+    camRescued: false, camFriend: false, camBest: 0 };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -46,6 +47,9 @@
     s.clarPts = Math.floor(num(d.clarPts, 0, 1e7, 0));
     s.clarBest = Math.floor(num(d.clarBest, 0, 1e7, 0));
     s.clarWon = d.clarWon === true;
+    s.camRescued = d.camRescued === true;
+    s.camFriend = s.camRescued && d.camFriend === true; // amiga só depois do resgate
+    s.camBest = Math.floor(num(d.camBest, 0, 1e7, 0));
     const up = d.clarUp && typeof d.clarUp === 'object' ? d.clarUp : {};
     s.clarUp = { sponge: Math.floor(num(up.sponge, 0, 5, 0)), gloves: Math.floor(num(up.gloves, 0, 5, 0)), hand: Math.floor(num(up.hand, 0, 5, 0)) };
     s.sound = d.sound !== false;
@@ -320,6 +324,7 @@
     sala: { lift: 0, vy: 0, held: false, auto: -1, autoT: 0, hip: 0, lean: 0, sx: 0, squash: 0, legT: 0 },
     // Clarise: scrub = esfregar (fase), sx/dy = deslocamento, squash = apertada (encoxada), wave = aceno
     ck: { scrub: 0, wash: 0, sx: 0, dy: 0, squash: 0, wave: 1 },
+    cm: { pull: 0, ang: 0, circ: 0, push: 0, sx: 0, dy: 0, squash: 0, shake: 0, out: 0 },
   };
   function bounce(v) { SP.body.kick(0, v * 25); }
 
@@ -417,7 +422,7 @@
     const breath = Math.sin(R.t * 1.8);
     const root = local(cx, feetY, cam.lean, cam.s * (1 - squash * 0.4) * cam.fx, cam.s * (1 + squash), cam.x, cam.y);
     const ph = R.crawlPh, amt = R.crawlAmt, sw = Math.sin(ph); // marcha ao rastejar
-    const SA = R.sala, K = R.ck;
+    const SA = R.sala, K = R.ck, M = R.cm;
     for (const p of view.order) { // pais antes dos filhos
       const [px, py] = p.pivot;
       let L;
@@ -453,6 +458,18 @@
         case 'k_head': L = local(px, py, SP.head.x + Math.sin(R.t * 0.9) * 0.03, 1, 1, 0, 0); break;
         case 'k_armL': L = local(px, py, Math.sin(R.t * 7) * 0.12 * K.wave, 1, 1, 0, 0); break;
         case 'k_armR': L = local(px, py, Math.sin(R.t * 1.3) * 0.03, 1, 1, 0, 0); break;
+        // Camila (mina/cortina): giro do quadril, puxão para fora, encoxada (achata) e tremor
+        case 'camila_mina': case 'camila_cortina': {
+          const cx2 = Math.cos(M.ang) * 4 * M.circ, cy2 = Math.sin(M.ang) * 3 * M.circ;
+          const sh = M.shake > 0 ? Math.sin(R.t * 40) * 1.2 * Math.min(1, M.shake) : 0;
+          L = local(px, py, Math.sin(M.ang) * 0.02 * M.circ, 1 + M.squash * 0.03, 1 - M.squash * 0.04 + breath * 0.004,
+            M.sx + cx2 + sh + M.pull * 3 + M.out * 40, M.dy + cy2 + M.pull * 5 + M.out * 30); break;
+        }
+        case 'm_hip': L = local(px, py, Math.sin(R.t * 1.2) * 0.02, 1, 1 + breath * 0.006, Math.sin(R.t * 1.2) * 1.2, 0); break;
+        case 'm_torso': L = local(px, py, -Math.sin(R.t * 1.2) * 0.015, 1, 1 + breath * 0.01, 0, 0); break;
+        case 'm_head': L = local(px, py, SP.head.x + Math.sin(R.t * 0.8) * 0.03, 1, 1, 0, 0); break;
+        case 'm_armL': L = local(px, py, Math.sin(R.t * 1.2 + 1) * 0.04, 1, 1, 0, 0); break;
+        case 'm_armR': L = local(px, py, -Math.sin(R.t * 1.2) * 0.04, 1, 1, 0, 0); break;
         default: L = mat(1, 0, 0, 1, 0, 0);
       }
       const parent = p.parent ? byName[p.parent].M : root;
@@ -564,7 +581,7 @@
     const c = worldToCss(wx, wy);
     for (let i = 0; i < n; i++) spawn(kind, c.x, c.y, (Math.random() - 0.5) * 120, -60 - Math.random() * 90, 1 + Math.random() * 0.6);
   }
-  const GLYPH = { plate: '🍽️', coin: '🪙', bubble: '🫧', kiss: '💋', ghost: '👻', note: '🎵', heart: '❤️', anger: '💢', sparkle: '✨', z: '💤', dizzy: '💫', hand: '✋', pow: '💥', crumb: '' };
+  const GLYPH = { plate: '🍽️', coin: '🪙', bubble: '🫧', steam: '💨', kiss: '💋', ghost: '👻', note: '🎵', heart: '❤️', anger: '💢', sparkle: '✨', z: '💤', dizzy: '💫', hand: '✋', pow: '💥', crumb: '' };
   function stepParticles(dt) {
     const dpr = fxScale;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -946,7 +963,7 @@
 
   function setRoom(m) {
     R.mode = m;
-    stage.className = ['bath', 'run', 'sala', 'kitchen', 'sink'].includes(m) ? m : 'room';
+    stage.className = ['bath', 'run', 'sala', 'kitchen', 'sink', 'mine', 'camhouse', 'curtain'].includes(m) ? m : 'room';
     salaBar.hidden = m !== 'sala';
     if (S.sleeping) stage.classList.add('night');
     document.querySelectorAll('#actions button').forEach((b) => b.classList.toggle('on',
@@ -1835,12 +1852,19 @@
   function openMap() {
     if (S.sleeping) return toast('Ela está dormindo');
     if (S.fainted) return;
-    exitSala(); tray.hidden = true; mapEl.hidden = false; SFX.play('ui');
+    exitSala(); tray.hidden = true; SFX.play('ui');
+    const mine = mapEl.querySelector('.place.mine'), cam = mapEl.querySelector('.place.cam');
+    cam.hidden = !S.camRescued; // a casa dela aparece depois do resgate
+    mine.disabled = S.camRescued; // a mina fica para outra personagem (em breve)
+    mine.lastChild.textContent = S.camRescued ? 'Mina · em breve' : 'Mina';
+    mapEl.hidden = false;
   }
   mapEl.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     mapEl.hidden = true; SFX.play('ui');
     if (b.dataset.place === 'clarise') enterClarise();
+    else if (b.dataset.place === 'mine') { if (!S.camRescued) enterPlace(mineScene); }
+    else if (b.dataset.place === 'camila') { if (S.camRescued) enterPlace(() => camHouse(false)); }
   });
   function clarHud(text) { gscore.textContent = text; glives.textContent = ''; }
   function camReset() { R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; }
@@ -2125,6 +2149,358 @@
     });
   }
 
+  /* ===================== CAMILA: MINA (RESGATE) E CASA (CORTINA) ===================== */
+  // Resgate: nada sexual. Puxar pelas pernas no ritmo, girar o quadril para passar ar, água na pedra
+  // quente e incentivo. Em casa, livre, ela mesma convida (atrás da cortina): tapas, toques, beijo,
+  // encoxada, automático, clímax (sugestivo) e óleo. Depois do primeiro clímax ela vira amiga.
+  const KM = D.camila, CM = R.cm;
+  function drawSpr(c, key) { // sprite do atlas em coordenadas do mundo (acompanha a câmera)
+    const sp = RIG.sprites[key], d = fxScale;
+    if (!sp || !ATLAS_IMG) return;
+    const p0 = camPt(sp.x, sp.y), p1 = camPt(sp.x + sp.w, sp.y + sp.h);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(ATLAS_IMG, sp.u, sp.v, sp.w, sp.h, p0.x * d, p0.y * d, (p1.x - p0.x) * d, (p1.y - p0.y) * d);
+  }
+  function drawBg(key) { bctx.clearRect(0, 0, bg.width, bg.height); drawSpr(bctx, key); }
+  function cmReset() { CM.pull = 0; CM.ang = 0; CM.circ = 0; CM.push = 0; CM.sx = 0; CM.dy = 0; CM.squash = 0; CM.shake = 0; CM.out = 0; }
+  function cmDecay(dt, keepSquash) {
+    const k = Math.min(1, dt * 7);
+    CM.dy -= CM.dy * k; CM.sx -= CM.sx * Math.min(1, dt * 3); CM.pull -= CM.pull * Math.min(1, dt * 4);
+    CM.circ = Math.max(0, CM.circ - dt * 0.8); CM.shake = Math.max(0, CM.shake - dt);
+    if (!keepSquash) CM.squash = Math.max(0, CM.squash - dt * 2);
+  }
+  function enterPlace(make) {
+    exitSala(); tray.hidden = true; $('#actions').hidden = true; ghud.hidden = false; GAME = make();
+  }
+  function leavePlace() {
+    GAME = null; ghud.hidden = true; clarbar.hidden = true; clarbar.onclick = null; panel.hidden = true;
+    $('#actions').hidden = false; camReset(); cmReset(); bctx.clearRect(0, 0, bg.width, bg.height);
+    setView('front'); setRoom('room'); save(); say('hello', true);
+  }
+  function hudBars(rows) { // barras simples no canvas de efeitos
+    const d = fxScale, x0 = SW * 0.3, w = SW * 0.6;
+    ctx.textBaseline = 'middle';
+    rows.forEach(([label, v, col], i) => {
+      const y = 52 + i * 16;
+      ctx.fillStyle = '#000a'; ctx.fillRect((x0 - 2) * d, (y - 2) * d, (w + 4) * d, 12 * d);
+      ctx.fillStyle = col; ctx.fillRect(x0 * d, y * d, w * clamp(v, 0, 1) * d, 8 * d);
+      ctx.font = `${11 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'right';
+      ctx.fillText(label, (x0 - 6) * d, (y + 4) * d);
+    });
+    ctx.textAlign = 'center';
+  }
+  function bigText(text, color, y) {
+    const d = fxScale; ctx.font = `bold ${17 * d}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = 'center';
+    ctx.fillText(text, SW / 2 * d, y * d);
+  }
+  function makeBar(defs) { // botões DOM (acessíveis); o texto só muda quando muda de verdade
+    clarbar.replaceChildren();
+    const btn = {}, labels = {};
+    for (const k of Object.keys(defs)) { const b = document.createElement('button'); b.dataset.sk = k; clarbar.appendChild(b); btn[k] = b; }
+    clarbar.hidden = false;
+    return (state) => {
+      for (const k in state) {
+        const [txt, dis, on] = state[k];
+        if (labels[k] !== txt) { labels[k] = txt; btn[k].textContent = txt; }
+        btn[k].disabled = !!dis; btn[k].classList.toggle('on', !!on);
+      }
+    };
+  }
+
+  /* ---- mina: resgate ---- */
+  function mineScene() {
+    setView('camila_mina'); setRoom('mine'); camReset(); cmReset();
+    const RS = KM.rescue, V = curView(), W = RIG.world;
+    const hip = { x: W[0] * 0.55, y: W[1] * 0.62 };
+    const G = { prog: 0, force: 100, heat: 0, oxy: 100, water: RS.water.charges, wT: 0, cheer: 0, hold: null, spin: null,
+      over: false, win: false, overT: 0, fb: [], uiT: 0, airSaid: false, hotSaid: false };
+    const pad = () => ({ x: SW - 50, y: 160, r: 34 }); // controle de giro (anel)
+    const fb = (t, c) => G.fb.push({ text: t, t: 1, color: c });
+    const bar = makeBar({ water: 1, cheer: 1 });
+    const refresh = () => bar({
+      water: [`💧 Água ×${G.water}`, G.water <= 0 || G.over],
+      cheer: [`💪 Incentivar${G.cheer > 0 ? ' ' + Math.ceil(G.cheer) + 's' : ''}`, G.cheer > 0 || G.over],
+    });
+    clarbar.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b || b.disabled || G.over) return;
+      if (b.dataset.sk === 'water' && G.water > 0) { // joga água na pedra quente em volta da cintura
+        G.water--; G.heat = Math.max(0, G.heat - RS.water.cool); G.hotSaid = false; say('m_water', true); SFX.play('eat');
+        for (let i = 0; i < 8; i++) { const c = worldToCss(W[0] * (0.2 + Math.random() * 0.3), W[1] * (0.45 + Math.random() * 0.12)); spawn('drop', c.x, c.y, (Math.random() - 0.5) * 60, -60, 0.8); spawn('steam', c.x, c.y - 10, 0, -40, 1.2); }
+      } else if (b.dataset.sk === 'cheer' && G.cheer <= 0) {
+        G.cheer = RS.cheer.cd; G.force = Math.min(100, G.force + RS.cheer.force); say('m_cheer', true); SFX.play('pat');
+        const c = worldToCss(hip.x, hip.y - 40); spawn('heart', c.x, c.y, 0, -60, 1);
+      }
+      refresh();
+    };
+    function end(win) {
+      G.over = true; G.win = win; G.overT = win ? 2.4 : 1.6; G.hold = G.spin = null;
+      say(win ? 'm_free' : 'm_fail', true); SFX.play(win ? 'coin' : 'miss'); refresh();
+    }
+    say('m_help', true); refresh(); gscore.textContent = '⛏️'; glives.textContent = '';
+    return {
+      update(dt) {
+        for (const f of G.fb) f.t -= dt; G.fb = G.fb.filter((f) => f.t > 0);
+        camEase(CAM0, Math.min(1, dt * 3));
+        G.uiT -= dt; if (G.uiT <= 0) { G.uiT = 0.25; refresh(); }
+        if (G.over) {
+          if (G.win) { CM.out = Math.min(1, CM.out + dt * 0.8); } // ela desliza para fora da fenda
+          cmDecay(dt); if ((G.overT -= dt) <= 0) this.finish(); return;
+        }
+        G.cheer = Math.max(0, G.cheer - dt);
+        G.force = Math.min(100, G.force + RS.forceRegen * dt);
+        G.heat = Math.max(0, G.heat - RS.heatCool * dt);
+        G.wT += dt; if (G.wT >= RS.water.refill && G.water < RS.water.charges) { G.wT = 0; G.water++; }
+        G.oxy -= RS.oxyDrain * dt;
+        if (G.oxy < 45 && !G.airSaid) { G.airSaid = true; say('m_air', true); }
+        if (G.heat >= 80 && !G.hotSaid) { G.hotSaid = true; say('m_hot', true); SFX.play('warn'); }
+        if (G.heat >= 100) { G.heat = 70; G.prog = Math.max(0, G.prog - 10); fb('A pedra travou! −10', '#ff8a5c'); SP.thigh_l.kick(0, -120); }
+        cmDecay(dt);
+        if (G.prog >= 100) end(true); else if (G.oxy <= 0) { G.oxy = 0; end(false); }
+      },
+      drawBack() { drawBg('m_mine_bg'); },
+      drawFront() {
+        drawSpr(ctx, 'm_mine_rim'); // a borda da rocha fica na frente da cintura
+        const d = fxScale;
+        hudBars([[`🧗 ${Math.floor(G.prog)}%`, G.prog / 100, '#7cf29a'], ['🫁 Ar', G.oxy / 100, G.oxy < 30 ? '#ff5c7a' : '#7ce0f2'],
+          ['🔥 Pedra', G.heat / 100, '#ff8a5c'], ['💪 Força', G.force / 100, '#ffd35c']]);
+        // anel de ritmo nas pernas: puxe quando ele fechar (verde)
+        const ph = (R.t % KM.rescue.pullBeat) / KM.rescue.pullBeat, good = ph > 0.72;
+        const c = worldToCss(hip.x, W[1] * 0.78);
+        ctx.lineWidth = 3 * d; ctx.strokeStyle = good ? '#7cf29a' : '#ffffff88';
+        ctx.beginPath(); ctx.arc(c.x * d, c.y * d, (14 + 46 * (1 - ph)) * d, 0, 6.283); ctx.stroke();
+        ctx.strokeStyle = '#7cf29a55'; ctx.beginPath(); ctx.arc(c.x * d, c.y * d, 20 * d, 0, 6.283); ctx.stroke();
+        // controle de giro
+        const P = pad();
+        ctx.lineWidth = 6 * d; ctx.strokeStyle = G.oxy < 45 ? '#7ce0f2' : '#7ce0f266';
+        ctx.beginPath(); ctx.arc(P.x * d, P.y * d, P.r * d, 0, 6.283); ctx.stroke();
+        ctx.font = `${18 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText('🔄', P.x * d, P.y * d);
+        if (G.spin) { const a = G.spin.a; ctx.fillStyle = '#7ce0f2'; ctx.beginPath(); ctx.arc((P.x + Math.cos(a) * P.r) * d, (P.y + Math.sin(a) * P.r) * d, 8 * d, 0, 6.283); ctx.fill(); }
+        if (G.hold) {
+          const f = clamp((performance.now() - G.hold.t0) / 1000 / HOLD_FULL, 0.15, 1), p = clientToCss(G.hold.cx, G.hold.cy);
+          ctx.lineWidth = 4 * d; ctx.strokeStyle = f >= 1 ? '#ffd35c' : '#ffffffaa';
+          ctx.beginPath(); ctx.arc(p.x * d, p.y * d, 26 * d, -1.571, -1.571 + f * 6.283); ctx.stroke();
+        }
+        ctx.font = `bold ${18 * d}px system-ui, sans-serif`;
+        for (const f of G.fb) { ctx.globalAlpha = Math.min(1, f.t * 2); ctx.fillStyle = f.color; ctx.fillText(f.text, SW / 2 * d, (SH * 0.3 - (1 - f.t) * 30) * d); }
+        ctx.globalAlpha = 1;
+      },
+      down(e) {
+        if (G.over) return;
+        const p = clientToCss(e.clientX, e.clientY), P = pad();
+        if (Math.hypot(p.x - P.x, p.y - P.y) < P.r + 26) { // girar: arraste em volta do anel
+          G.spin = { a: Math.atan2(p.y - P.y, p.x - P.x), acc: 0 }; stage.setPointerCapture(e.pointerId); return;
+        }
+        const w = clientToWorld(e.clientX, e.clientY), hit = hitTest(w.x, w.y), z = hit ? zoneOf(hit) : null;
+        if (!hit) return;
+        if (z === 'glute_l' || z === 'glute_r') { fb('Puxe pelas pernas!', '#ffd0e6'); return; }
+        G.hold = { zone: w.x < RIG.world[0] * 0.55 ? 'thigh_l' : 'thigh_r', t0: performance.now(), cx: e.clientX, cy: e.clientY };
+        stage.setPointerCapture(e.pointerId);
+      },
+      move(e) {
+        if (G.hold) { G.hold.cx = e.clientX; G.hold.cy = e.clientY; }
+        if (!G.spin) return;
+        const p = clientToCss(e.clientX, e.clientY), P = pad(), a = Math.atan2(p.y - P.y, p.x - P.x);
+        let da = a - G.spin.a; if (da > Math.PI) da -= 6.283; if (da < -Math.PI) da += 6.283;
+        G.spin.a = a; G.spin.acc += Math.abs(da);
+        CM.ang += da; CM.circ = Math.min(1, CM.circ + Math.abs(da) * 0.3); // ela gira o quadril junto
+        if (G.spin.acc >= 6.283) {
+          G.spin.acc -= 6.283; G.oxy = Math.min(100, G.oxy + KM.rescue.oxyTurn); G.airSaid = false;
+          G.prog = Math.min(100, G.prog + 1.5); say('m_spin'); SFX.play('tap');
+        }
+      },
+      up() {
+        if (G.spin) { G.spin = null; return; }
+        const h = G.hold; G.hold = null;
+        if (!h || G.over) return;
+        const RS = KM.rescue, f = clamp((performance.now() - h.t0) / 1000 / HOLD_FULL, 0.15, 1);
+        const cost = RS.pullCost[0] + (RS.pullCost[1] - RS.pullCost[0]) * f;
+        if (G.force < cost) { fb('Sem força! Incentive', '#ffd35c'); SFX.play('miss'); return; }
+        G.force -= cost;
+        const good = (R.t % RS.pullBeat) / RS.pullBeat > 0.72;
+        const gain = good ? RS.pullGood[0] + (RS.pullGood[1] - RS.pullGood[0]) * f : RS.pullBad;
+        G.prog = Math.min(100, G.prog + gain);
+        G.heat += RS.heatPerPull[0] + (RS.heatPerPull[1] - RS.heatPerPull[0]) * f;
+        CM.pull = 0.4 + f; SP[h.zone].kick(0, -140 - 160 * f); SP.glute_l.kick(0, 90 * f); SP.glute_r.kick(0, 90 * f);
+        SFX.play(good ? 'thump' : 'miss');
+        fb(good ? `Puxão! +${gain.toFixed(0)}%` : 'Fora do ritmo', good ? '#7cf29a' : '#ffd0e6');
+        say(good ? 'm_pull' : 'm_bad');
+      },
+      cancel() { G.hold = G.spin = null; },
+      finish() {
+        clarbar.hidden = true; clarbar.onclick = null;
+        if (G.win && !S.camRescued) { S.camRescued = true; save(); }
+        cmReset();
+        GAME = Object.assign({}, sceneBase, { update() {}, drawBack() { drawBg('m_mine_bg'); }, drawFront() { drawSpr(ctx, 'm_mine_rim'); }, finish() { leavePlace(); } });
+        if (G.win) return showPanel('Camila está livre! 🎉', ['"Passa lá em casa depois, quero te agradecer direito~"', 'Nova casa no mapa: 🏘️ Camila.'],
+          [['🏘️ Ir para a casa dela', () => enterPlace(() => camHouse(false)), 'good'], ['🗺️ Mapa', () => { leavePlace(); openMap(); }, 'ghost']]);
+        showPanel('Ela precisa descansar', ['Puxe pelas pernas quando o anel fechar (verde), gire o 🔄 para dar ar a ela e jogue água quando a pedra esquentar.'],
+          [['Tentar de novo', () => enterPlace(mineScene), 'good'], ['🗺️ Mapa', () => { leavePlace(); openMap(); }, 'ghost']]);
+      },
+    };
+  }
+
+  /* ---- casa da Camila ---- */
+  function camHouse(quiet) {
+    setView('camila_pe'); setRoom('camhouse'); camReset(); cmReset(); bctx.clearRect(0, 0, bg.width, bg.height);
+    gscore.textContent = S.camBest ? '⭐ ' + S.camBest : ''; glives.textContent = '';
+    if (!quiet) say(S.camFriend ? 'm_hello' : 'm_invite', true);
+    let menuT = quiet ? 0 : 1.6;
+    return Object.assign({}, sceneBase, {
+      update(dt) { if (menuT > 0 && (menuT -= dt) <= 0) camMenu(); },
+      down(e) {
+        const w = clientToWorld(e.clientX, e.clientY), hit = hitTest(w.x, w.y); if (!hit) return;
+        const z = zoneOf(hit);
+        if (JIGGLE[z]) { SP[z].boost(3); SP[z].kick((Math.random() - 0.5) * 60, 160); say('m_touch'); SFX.play('huh'); }
+        else { SP.head.kick(0.6, 0); say('m_hello'); SFX.play('pat'); }
+      },
+      finish() { say('m_bye', true); leavePlace(); },
+    });
+  }
+  function camMenu() {
+    showPanel('Casa da Camila', [S.camFriend ? '💜 Amiga · recorde ' + S.camBest : '"Quero te agradecer... do meu jeito~"'], [
+      ['🎭 Atrás da cortina', () => showPanel('Camila', [D.lines.m_invite[0], 'Ela pode pedir calma ou óleo a qualquer momento: respeite o pedido dela.'],
+        [['Quero! 😊', () => { GAME = curtainGame(); }, 'good'], ['Agora não', camMenu, 'ghost']]), 'good'],
+      ['🗺️ Voltar ao mapa', () => { leavePlace(); openMap(); }, 'ghost'],
+    ]);
+  }
+
+  /* ---- atrás da cortina: ela convida ---- */
+  function curtainGame() {
+    setView('camila_cortina'); setRoom('curtain'); camReset(); cmReset();
+    const H = KM.home, W = RIG.world, V = curView();
+    const G = { pts: 0, climax: 0, heat: 0, skill: 40, hold: null, oil: false, rub: null, auto: false, grindT: 0, beat: 0, side: 1,
+      kissCd: 0, calmT: 0, hotLock: false, recent: [], count: 0, fb: [], uiT: 0, flash: 0 };
+    const fb = (t, c) => G.fb.push({ text: t, t: 1, color: c });
+    const bar = makeBar({ kiss: 1, grind: 1, auto: 1, oil: 1 });
+    const refresh = () => {
+      bar({
+        kiss: [`😘 Beijo${G.kissCd > 0 ? ' ' + Math.ceil(G.kissCd) + 's' : ''}`, G.kissCd > 0],
+        grind: [`🫂 Encoxar ${H.grind.cost}⚡`, G.grindT > 0 || G.skill < H.grind.cost || G.hotLock, G.grindT > 0],
+        auto: [G.auto ? '⏸️ Automático' : '🔁 Automático', false, G.auto],
+        oil: ['🧴 Óleo', false, G.oil],
+      });
+      gscore.textContent = `⭐ ${G.pts}  ♥ ${G.count}`;
+    };
+    clarbar.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      const k = b.dataset.sk;
+      if (k === 'kiss') { // ela inclina a cabeça para fora da cortina
+        G.kissCd = 4; G.skill = Math.min(100, G.skill + H.skillGain.kiss); G.climax += 2; G.pts += H.kissPts;
+        say('m_kiss', true); SFX.play('kiss'); const c = worldToCss(V.head[0], V.head[1]); for (let i = 0; i < 3; i++) spawn('kiss', c.x, c.y, (Math.random() - 0.5) * 40, -60, 1);
+      } else if (k === 'grind' && G.skill >= H.grind.cost && !G.hotLock) {
+        G.skill -= H.grind.cost; G.grindT = H.grind.dur; G.beat = 0; say('m_grind', true);
+      } else if (k === 'auto') { G.auto = !G.auto; if (G.auto) say('m_auto', true); }
+      else if (k === 'oil') G.oil = !G.oil;
+      refresh();
+    };
+    function climax() {
+      G.count++; G.climax = 0; G.heat = H.heat.max; G.hotLock = true; G.pts += 50; G.flash = 1;
+      CM.shake = 2.2; G.grindT = 0; G.auto = false;
+      say('m_climax', true); SFX.play('sigh'); burst('heart', 10, W[0] * 0.55, W[1] * 0.5);
+      fb('CLÍMAX! ♥ +50', '#ff8fc8'); fb('Passe 🧴 óleo para esfriar', '#ffd35c'); G.oil = true;
+    }
+    say('m_start', true); refresh();
+    return {
+      update(dt) {
+        for (const f of G.fb) f.t -= dt * 0.8; G.fb = G.fb.filter((f) => f.t > 0);
+        camEase(CAM0, Math.min(1, dt * 3));
+        G.kissCd = Math.max(0, G.kissCd - dt); G.calmT = Math.max(0, G.calmT - dt); G.flash = Math.max(0, G.flash - dt * 1.5);
+        G.uiT -= dt; if (G.uiT <= 0) { G.uiT = 0.25; refresh(); }
+        let keep = false;
+        if (CM.shake > 0) { // clímax: tremor forte nos glúteos e coxas
+          if (Math.random() < dt * 14) { SP.glute_l.kick((Math.random() - 0.5) * 120, -200); SP.glute_r.kick((Math.random() - 0.5) * 120, -200); SP.thigh_l.kick(0, -80); SP.thigh_r.kick(0, -80); }
+        } else if (G.grindT > 0) { // encoxada / dry humping: empurrões ritmados (ela no controle do ritmo)
+          G.grindT -= dt; G.beat -= dt; keep = true;
+          CM.squash += (1 - CM.squash) * Math.min(1, dt * 6);
+          G.climax += H.grind.climax * dt; G.heat += H.heat.grind * dt;
+          if (G.beat <= 0) { G.beat = 0.42; CM.dy = 4; SP.glute_l.boost(4); SP.glute_r.boost(4); SP.glute_l.kick(0, -300); SP.glute_r.kick(0, -280); SP.thigh_l.kick(0, -80); SP.thigh_r.kick(0, -80);
+            if (Math.random() < 0.35) SFX.play('sigh'); if (Math.random() < 0.5) { const c = worldToCss(W[0] * (0.45 + Math.random() * 0.3), W[1] * 0.45); spawn('heart', c.x, c.y, 0, -70, 1); } }
+        } else if (G.auto && !G.hotLock) { // rebolado automático
+          G.beat -= dt; G.climax += H.climax.auto * dt; G.heat += H.heat.auto * dt;
+          if (G.beat <= 0) { G.beat = 0.24; G.side = -G.side; SP.glute_l.boost(4); SP.glute_r.boost(4);
+            SP.glute_l.kick(G.side * 80, -300); SP.glute_r.kick(-G.side * 80, -240); CM.sx = G.side * 2.5; CM.dy = -3; }
+        }
+        cmDecay(dt, keep);
+        if (G.oil && G.rub) { // óleo: esfregar nos glúteos esfria
+          G.heat = Math.max(0, G.heat - H.heat.oil * dt * Math.min(1, G.rub.v / 200)); G.rub.v *= Math.max(0, 1 - dt * 4);
+          if (Math.random() < dt * 10) { const c = clientToCss(G.rub.cx, G.rub.cy); spawn('sparkle', c.x, c.y, (Math.random() - 0.5) * 40, -30, 0.7); }
+        }
+        if (G.hotLock && G.heat < 40) { G.hotLock = false; say('m_oil', true); SFX.play('coin'); }
+        if (!G.hotLock && G.heat >= H.heat.max) { G.hotLock = true; G.auto = false; G.grindT = 0; say('m_hot2', true); SFX.play('warn'); G.oil = true; }
+        G.heat = clamp(G.heat, 0, H.heat.max);
+        if (G.climax >= 100 && !G.hotLock) climax();
+        G.climax = Math.min(100, G.climax);
+      },
+      drawBack() { drawBg('m_curtain_bg'); },
+      drawFront() {
+        const d = fxScale;
+        if (G.flash > 0) { ctx.fillStyle = `rgba(255,120,190,${G.flash * 0.35})`; ctx.fillRect(0, 0, SW * d, SH * d); }
+        hudBars([['♥ Clímax', G.climax / 100, '#ff8fc8'], ['🔥 Calor', G.heat / H.heat.max, G.hotLock ? '#ff5c7a' : '#ff8a5c'], ['⚡ Habilidade', G.skill / 100, '#ffd35c']]);
+        if (G.hotLock) bigText('🧴 Passe óleo nos glúteos', '#ffd35c', SH * 0.22);
+        else if (G.calmT > 0) bigText(`Calma... ${Math.ceil(G.calmT)}`, '#ffd35c', SH * 0.22);
+        else if (G.grindT > 0) bigText('🫂 Encoxada!', '#ff8fc8', SH * 0.22);
+        else if (G.oil) bigText('🧴 modo óleo: esfregue', '#ffe08a', SH * 0.22);
+        if (G.hold) {
+          const f = clamp((performance.now() - G.hold.t0) / 1000 / HOLD_FULL, 0.15, 1), p = clientToCss(G.hold.cx, G.hold.cy);
+          ctx.lineWidth = 4 * d; ctx.strokeStyle = f >= 1 ? '#ff4d6d' : '#ffd0e6';
+          ctx.beginPath(); ctx.arc(p.x * d, p.y * d, 26 * d, -1.571, -1.571 + f * 6.283); ctx.stroke();
+        }
+        ctx.font = `bold ${18 * d}px system-ui, sans-serif`;
+        G.fb.forEach((f, i) => { ctx.globalAlpha = Math.min(1, f.t * 2); ctx.fillStyle = f.color; ctx.fillText(f.text, SW / 2 * d, (SH * 0.3 + i * 22 - (1 - f.t) * 20) * d); });
+        ctx.globalAlpha = 1;
+      },
+      down(e) {
+        const w = clientToWorld(e.clientX, e.clientY), hit = hitTest(w.x, w.y), z = hit ? zoneOf(hit) : null;
+        if (!JIGGLE[z] || z === 'chest') return;
+        stage.setPointerCapture(e.pointerId);
+        if (G.oil) { G.rub = { cx: e.clientX, cy: e.clientY, v: 0, zone: z }; return; }
+        if (G.hotLock) return say('m_hot2');
+        if (G.calmT > 0) return say('m_calm');
+        G.hold = { zone: z, t0: performance.now(), cx: e.clientX, cy: e.clientY, wx: w.x, wy: w.y };
+      },
+      move(e) {
+        if (G.hold) { G.hold.cx = e.clientX; G.hold.cy = e.clientY; }
+        if (G.rub) {
+          const v = Math.hypot(e.clientX - G.rub.cx, e.clientY - G.rub.cy);
+          G.rub.v = Math.min(600, G.rub.v + v * 6); G.rub.cx = e.clientX; G.rub.cy = e.clientY;
+          if (v > 3) { SP[G.rub.zone].tx = null; SP[G.rub.zone].kick((Math.random() - 0.5) * 30, 40); }
+        }
+      },
+      up() {
+        if (G.rub) { G.rub = null; return; }
+        const h = G.hold; G.hold = null;
+        if (!h) return;
+        const t = (performance.now() - h.t0) / 1000;
+        if (t < 0.18) { // toque leve (carinho)
+          SP[h.zone].boost(2); SP[h.zone].kick((Math.random() - 0.5) * 50, 110);
+          G.skill = Math.min(100, G.skill + H.skillGain.touch); G.climax += H.climax.touch; G.pts += H.touchPts;
+          const c = worldToCss(h.wx, h.wy); spawn('heart', c.x, c.y, 0, -50, 0.8); say('m_touch'); SFX.play('squeeze');
+        } else { // tapa carregado
+          const f = clamp(t / HOLD_FULL, 0.15, 1);
+          slapFx(h.zone, f, h.wx, h.wy); SP.glute_l.boost(2 + f * 3); SP.glute_r.boost(2 + f * 3); CM.dy = 2 + 3 * f;
+          const pts = Math.round(H.slapPts[0] + (H.slapPts[1] - H.slapPts[0]) * f);
+          G.pts += pts; fb('+' + pts, '#ffd0e6');
+          G.skill = Math.min(100, G.skill + H.skillGain.slap * f); G.climax += H.climax.slap * (0.5 + f); G.heat += H.heat.slap * f;
+          say('m_slap');
+        }
+        G.recent = G.recent.filter((x) => R.t - x < H.calm.window); G.recent.push(R.t);
+        if (G.recent.length >= H.calm.slaps) { G.calmT = H.calm.pause; G.recent = []; say('m_calm', true); }
+        refresh();
+      },
+      cancel() { G.hold = G.rub = null; },
+      finish() {
+        clarbar.hidden = true; clarbar.onclick = null;
+        if (G.pts > S.camBest) S.camBest = G.pts;
+        const friendNow = G.count >= H.goal && !S.camFriend;
+        if (friendNow) S.camFriend = true;
+        save(); cmReset();
+        GAME = camHouse(true);
+        if (friendNow) { say('m_friend', true); return showPanel('Camila agora é sua amiga 💜', [D.lines.m_friend[0]], [['Oba!', camMenu, 'good']]); }
+        showPanel('Atrás da cortina', [`Pontos: ${G.pts} · recorde ${S.camBest}`, `♥ ${G.count}`], [['De novo', () => { GAME = curtainGame(); }, 'good'], ['Voltar', camMenu, 'ghost']]);
+      },
+    };
+  }
+
   /* ===================== LOOP ===================== */
   let last = 0, acc = 0, needT = 0, saveT = 0, idleT = 12;
   const STEP = 1 / 120;
@@ -2164,7 +2540,7 @@
       bubbleT -= dt;
       if (bubbleT <= 0) bubble.hidden = true;
       else { const h = headPoint(); const c = worldToCss(h.x, h.y);
-        if (!bubbleHalf) bubbleHalf = Math.min(SW / 2, bubble.offsetWidth / 2 + 6); // mede 1x por fala (sem layout a cada quadro)
+        if (!bubbleHalf) { bubble.style.left = '0px'; bubbleHalf = Math.min(SW / 2, bubble.offsetWidth / 2 + 6); } // largura sem o limite da borda direita // mede 1x por fala (sem layout a cada quadro)
         bubble.style.left = clamp(c.x, bubbleHalf, SW - bubbleHalf) + 'px'; bubble.style.top = clamp(c.y, 50, SH - 40) + 'px'; }
     }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.hidden = true; }

@@ -80,10 +80,14 @@ def extract(sheet=None, box=None, bright=False):
     mask = (sat > 45) | (im.sum(2) < 200)  # fundo cinza: pouca saturação e claro
     if bright:  # tênis brancos/azul-claro (a folha da sala tem fundo cinza mais escuro)
         mask |= im.sum(2) > 560
+    tint = None
+    if bright == "tint":  # camisa lilás acinzentada: o fundo cinza é quente (azul < vermelho); sombra suave fica de fora
+        tint = mask | ((im[..., 2] - im[..., 0] > 4) & (im[..., 2] - im[..., 1] > 15) & (im.sum(2) > 430))
     parts = {}
     for n, (x0, y0, x1, y1) in (box or BOX).items():
         x0, y0, x1, y1 = x0 + 6, y0 + 6, x1 - 6, y1 - 6  # tira a moldura
-        m = ndimage.binary_opening(mask[y0:y1, x0:x1], iterations=1)
+        src = tint if tint is not None and n in ("torso", "armL", "armR") else mask  # só a camisa usa o lilás
+        m = ndimage.binary_opening(src[y0:y1, x0:x1], iterations=1)
         lab, k = ndimage.label(m)
         m = lab == (np.argmax(ndimage.sum(m, lab, range(1, k + 1))) + 1)
         m = ndimage.binary_fill_holes(m)

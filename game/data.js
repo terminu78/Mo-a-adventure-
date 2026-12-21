@@ -63,6 +63,30 @@ window.MOA_DATA = Object.freeze({
     },
   },
 
+  // Camila: (1) resgate na mina, sem nada sexual; (2) em casa, livre, ela convida (atrás da cortina)
+  camila: {
+    rescue: {
+      pullBeat: 1.1,          // período do anel de ritmo (s)
+      pullGood: [4, 9],       // progresso por puxão no ritmo (carga mínima..cheia)
+      pullBad: 1.2,           // fora do ritmo
+      pullCost: [8, 20],      // força gasta (carga mínima..cheia)
+      heatPerPull: [5, 12],   // a pedra esquenta com o atrito
+      heatCool: 3,            // esfria sozinha por segundo
+      water: { charges: 3, refill: 5, cool: 35 },
+      oxyDrain: 4.5, oxyTurn: 18, // cada volta completa do giro devolve oxigênio
+      forceRegen: 5, cheer: { cd: 9, force: 40 },
+    },
+    home: {
+      slapPts: [3, 16], touchPts: 2, kissPts: 4,
+      skillGain: { slap: 8, touch: 4, kiss: 18 },   // tapas, toques e beijo recarregam a habilidade
+      grind: { cost: 35, dur: 3.5, climax: 9 },      // encoxada / dry humping: enche o clímax
+      climax: { slap: 3, touch: 1.5, auto: 2.2 },
+      heat: { slap: 6, grind: 7, auto: 1.5, oil: 22, max: 100 },
+      calm: { slaps: 6, window: 2, pause: 1.6 },
+      goal: 1,                                     // clímax para ela virar amiga
+    },
+  },
+
   lines: {
     hello: ['Oi! Senti sua falta.', 'Você voltou!', 'Pronto pra outra aventura?'],
     pat: ['Hehe~ gosto disso.', 'Continua...', 'Que carinho bom!', 'Hmm~'],
@@ -160,6 +184,30 @@ window.MOA_DATA = Object.freeze({
     k_ask: ['Terminei... e sabe o que eu queria agora? Vem cá e me encoxa um pouquinho, vai~'],
     k_after: ['Hmm... isso foi bom. Volta amanhã?', 'Agora sim, mereci~'],
     k_bye: ['Volta logo, hein?', 'Tchauzinho~'],
+    m_help: ['Ei! Aqui! Tô presa nessa fenda... me ajuda a sair?', 'Socorro! Puxa minhas pernas, mas no ritmo, tá?'],
+    m_pull: ['Isso! Mais um pouco!', 'Tô sentindo a pedra soltar!', 'Força!'],
+    m_bad: ['Ai, fora do ritmo!', 'Espera, junto comigo!'],
+    m_hot: ['A pedra tá esquentando!', 'Tá quente, joga água!'],
+    m_water: ['Ahh, bem melhor!', 'Valeu, esfriou!'],
+    m_air: ['Tá faltando ar... me ajuda a girar o quadril pra passar!', 'Gira comigo, devagar!'],
+    m_spin: ['Isso, consegui respirar!', 'Ufa, passou um pouco de ar!'],
+    m_cheer: ['Você consegue! Eu confio em você!', 'Tamo junto!'],
+    m_fail: ['Ai... preciso descansar um pouco. Tenta de novo?', 'Quase! Respira e volta.'],
+    m_free: ['LIVRE! Você me salvou! Passa lá em casa depois, quero te agradecer direito~'],
+    m_hello: ['Meu herói chegou~', 'Oi, salvador!', 'Entra, entra!'],
+    m_invite: ['Você me salvou... quero te agradecer do meu jeito. Topa brincar comigo aqui? A cortina esconde o resto~'],
+    m_start: ['Vem, fica atrás de mim~', 'Pronta!'],
+    m_slap: ['Ai! Hehe~', 'Mais forte~', 'Hmm!'],
+    m_touch: ['Hihi~', 'Gosto assim.', 'Hmm~'],
+    m_kiss: ['Mwah~', 'Mais um?'],
+    m_grind: ['Isso... encosta~', 'Assim mesmo~'],
+    m_calm: ['Calma, calma~ deixa eu respirar.', 'Devagar~'],
+    m_hot2: ['Tô pegando fogo~ passa o óleo!', 'Quentinha demais~'],
+    m_oil: ['Ahh, geladinho~', 'Que alívio~'],
+    m_climax: ['Ahhh~! ♥', 'Nossa... ♥♥'],
+    m_auto: ['Deixa comigo~', 'Olha só esse ritmo~'],
+    m_friend: ['Agora a gente é amiga de verdade. Aparece sempre, tá?'],
+    m_bye: ['Volta logo, herói~', 'Tchau tchau!'],
     levelUp: ['Acho que tô gostando de você...', 'A gente tá ficando mais próximos!'],
   },
 });

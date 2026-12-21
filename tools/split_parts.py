@@ -439,6 +439,18 @@ def main(front, blink, sleep, out):
         return Image.fromarray(a)
     small["v_clarise"] = shrink_k(k_fig)
     small["clarise_wall"] = shrink_k(k_wall)
+    # Camila: modelo por peças (de frente) e as cenas da mina e da cortina (mesma figura da imagem base)
+    import camila_rig, camila_assets
+    cam = camila_rig.build(0.4)
+    for cp in cam:
+        small[cp["name"]] = cp["img"]
+    M = camila_assets.make()
+    for k in ("fig_mine", "fig_curtain", "mine_bg", "mine_rim", "curtain_bg"):
+        im = shrink_k(M[k])
+        if k.endswith(("_bg", "_rim")):  # fundos: paleta curta (pixel art e PNG bem menor)
+            al = im.getchannel("A")
+            im = im.convert("RGB").quantize(40, dither=Image.Dither.NONE).convert("RGBA"); im.putalpha(al)
+        small["m_" + k] = im
 
     atlas, pos = pack(small)
     atlas.save(out / "atlas.png", optimize=True)
@@ -462,7 +474,8 @@ def main(front, blink, sleep, out):
                           pivot=[round(x + rp["pivot"][0], 2), round(y + rp["pivot"][1], 2)]))
     world = [maxx + MARGIN, maxy + MARGIN]
     sprites = {k: dict(u=pos[k][0], v=pos[k][1], w=small[k].width, h=small[k].height)
-               for k in ("head_blink", "sleep", "blush", "monster", "boyfriend", "boyfriend_sit", "clarise_wall")}
+               for k in ("head_blink", "sleep", "blush", "monster", "boyfriend", "boyfriend_sit", "clarise_wall",
+                                     "m_mine_bg", "m_mine_rim", "m_curtain_bg")}
     sprites["monster"]["eyes"] = MONSTER_EYES
     sprites["blush"].update(x=round(blush_xy[0] - ox, 2), y=round(blush_xy[1] - oy, 2))
     feet = world[1] - MARGIN
@@ -523,6 +536,19 @@ def main(front, blink, sleep, out):
                                         pivot=[fx0 + fw * 0.55, fy0 + fh])],
                             head=[round(fx0 + clarise_assets.SINK[0] * kk, 2), round(fy0 + clarise_assets.SINK[1] * kk, 2)],
                             zones={}, sink=[round(fx0 + clarise_assets.SINK[0] * kk, 2), round(fy0 + clarise_assets.SINK[1] * kk, 2)])
+    views["camila_pe"] = place(cam, "m_head")
+    # mina e cortina: a mesma figura (com física) sobre fundos diferentes, alinhada como a da pia
+    mw, mh = small["m_fig_mine"].size
+    mx0, my0 = (world[0] - mw) / 2, feet - mh
+    for k in ("m_mine_bg", "m_mine_rim", "m_curtain_bg"):
+        sprites[k].update(x=mx0, y=my0)
+    mwarps = [dict(key=w["key"], cx=round(mx0 + w["cx"] * kk, 2), cy=round(my0 + w["cy"] * kk, 2),
+                   rx=round(w["rx"] * kk, 2), ry=round(w["ry"] * kk, 2)) for w in camila_assets.WARPS]
+    hx, hy = round(mx0 + camila_assets.HEAD[0] * kk, 2), round(my0 + camila_assets.HEAD[1] * kk, 2)
+    for vname, key in (("camila_mina", "m_fig_mine"), ("camila_cortina", "m_fig_curtain")):
+        views[vname] = dict(parts=[dict(name=vname, z=0, parent=None, x=mx0, y=my0, w=mw, h=mh,
+                                        u=pos[key][0], v=pos[key][1], grid=[14, 14], warps=mwarps,
+                                        pivot=[mx0 + mw * 0.5, my0 + mh])], head=[hx, hy], zones={})
     rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites, views=views,
                anchors=dict(mouth=[ANCHORS["mouth"][0] / SCALE - ox, ANCHORS["mouth"][1] / SCALE - oy]))
     (out / "rig.json").write_text(json.dumps(rig, indent=1))
