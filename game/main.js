@@ -180,6 +180,8 @@
       miss: (t) => tone('sawtooth', 200, 120, t, 0.005, 0.14, 0.06),
       slap: (t) => { hiss(t, 0.001, 0.06, 0.7, 'highpass', 1800, 1200, 0.8); hiss(t, 0.001, 0.12, 0.35, 'bandpass', 900, 500, 1.5); tone('sine', 140, 70, t, 0.002, 0.1, 0.35); },
       squeeze: (t) => { tone('sine', 300, 220, t, 0.02, 0.18, 0.12); hiss(t, 0.01, 0.12, 0.12, 'bandpass', 1200, 800, 2); },
+      // almofada: baque grave + ar saindo do estofado
+      thump: (t) => { tone('sine', 120, 50, t, 0.003, 0.2, 0.55); hiss(t + 0.01, 0.01, 0.22, 0.2, 'lowpass', 900, 300, 1); },
       kick: (t) => tone('sine', 150, 45, t, 0.002, 0.22, 0.7),
       snare: (t) => { hiss(t, 0.002, 0.14, 0.3, 'highpass', 1500, 1500, 0.7); tone('triangle', 220, 180, t, 0.002, 0.08, 0.15); },
       hat: (t) => hiss(t, 0.001, 0.035, 0.14, 'highpass', 7000, 7000, 0.7),
@@ -306,6 +308,8 @@
     t: 0, blinkT: 2, blink: 0, blush: 0, headTarget: 0, headHold: 0, sway: 0, swayTarget: 0,
     spam: 0, chew: 0, chewT: 0, happyEyes: 0, shiftT: 5, mode: 'room', view: 'front',
     cam: { s: 1, x: 0, y: 0, lean: 0, fx: 1 }, crawlPh: 0, crawlAmt: 0, help: 0, viewT: 0, viewBack: null,
+    // Sala (sentada no sofá): lift 0 = sentada, 1 = levantada; hip/lean/sx = rebolado
+    sala: { lift: 0, vy: 0, held: false, auto: -1, autoT: 0, hip: 0, lean: 0, sx: 0, squash: 0, legT: 0 },
   };
   function bounce(v) { SP.body.kick(0, v * 25); }
 
@@ -403,6 +407,7 @@
     const breath = Math.sin(R.t * 1.8);
     const root = local(cx, feetY, cam.lean, cam.s * (1 - squash * 0.4) * cam.fx, cam.s * (1 + squash), cam.x, cam.y);
     const ph = R.crawlPh, amt = R.crawlAmt, sw = Math.sin(ph); // marcha ao rastejar
+    const SA = R.sala;
     for (const p of view.order) { // pais antes dos filhos
       const [px, py] = p.pivot;
       let L;
@@ -420,6 +425,14 @@
         case 'c_armF': L = local(px, py, sw * 0.2 * amt, 1, 1, 0, 0); break;
         case 'c_legF': L = local(px, py, -sw * 0.12 * amt, 1, 1, 0, 0); break;
         case 'c_legB': L = local(px, py, sw * 0.12 * amt, 1, 1, 0, 0); break;
+        // sentada (Sala): o tronco sobe ao levantar; coxas giram para baixo e canelas ficam na vertical
+        case 's_torso': L = local(px, py, SA.lean, 1, 1 + breath * 0.01, SA.sx, -SA.lift * 34); break;
+        case 's_thighF': case 's_thighB': L = local(px, py, SA.lift * 0.6 + SA.hip, 1, 1, 0, 0); break;
+        case 's_legF': L = local(px, py, -SA.lift * 0.6 - SA.hip - SA.lean + Math.sin(SA.legT) * 0.08, 1, 1, 0, 0); break;
+        case 's_legB': L = local(px, py, -SA.lift * 0.6 - SA.hip - SA.lean - Math.sin(SA.legT + 1) * 0.06, 1, 1, 0, 0); break;
+        case 's_head': L = local(px, py, SP.head.x - SA.lean * 0.6 + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
+        case 's_armF': L = local(px, py, Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.25, 1, 1, 0, 0); break;
+        case 's_armB': L = local(px, py, -Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.2, 1, 1, 0, 0); break;
         case 'c_head': L = local(px, py, SP.head.x + Math.sin(ph * 2 + 1) * 0.04 * amt + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
         default: L = mat(1, 0, 0, 1, 0, 0);
       }
@@ -601,6 +614,7 @@
   function zoneOf(hit) {
     const p = hit.part, n = p.name, view = curView();
     if (R.view === 'fallen') return 'fallen';
+    if (/^[cs]_(head|hair)/.test(n)) return 'head';
     if (R.view !== 'front') { // vistas de um desenho só: zonas por região
       const z = view.zones && view.zones.head;
       if (z && hit.lx >= z[0] && hit.lx <= z[2] && hit.ly >= z[1] && hit.ly <= z[3]) return 'head';
@@ -637,6 +651,12 @@
     drag.lx = w.x; drag.ly = w.y; drag.dist += d;
     if (drag.dist > 3 && !drag.moved) { drag.moved = true; if (JIGGLE[drag.zone]) SP[drag.zone].max = SP[drag.zone].base; }
     const z = drag.zone;
+    if (R.mode === 'sala' && R.view === 'sit' && drag.moved) { // arrastar para cima = levantar ela do sofá
+      const SA = R.sala;
+      if (!SA.held) { SA.held = true; SA.auto = -1; salaLabel(); say(S.level >= D.shyLevel ? 'salaLift' : 'salaAnnoyed'); }
+      SA.lift = clamp((drag.sy - w.y) / 40, 0, 1); SA.vy = 0;
+      return;
+    }
     if (R.mode === 'bath') { // esfregar = espuma + higiene
       S.higiene = clamp(S.higiene + d * 0.08, 0, 100);
       if (Math.random() < 0.5) { const c = worldToCss(w.x, w.y); spawn('bubble', c.x, c.y, (Math.random() - 0.5) * 30, -20, 0.9); }
@@ -660,6 +680,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     const z = drag.zone;
     if (JIGGLE[z]) SP[z].tx = null;
+    if (R.sala.held) { R.sala.held = false; R.sala.vy = 0; } // solta: ela cai sentada
     if (!drag.moved && R.mode !== 'bath') {
       if (JIGGLE[z]) slap(z, holdPower());
       else tap(z, drag.sx);
@@ -751,6 +772,114 @@
     }
   }
 
+  /* ===================== SALA (sentada no sofá) ===================== */
+  // modos automáticos liberados pelo nível de amor (D.sala)
+  const salaBar = $('#salabar'), salaBtn = $('#salaAuto');
+  function salaModes() { return D.sala.modes.filter((m) => S.level >= m.level); }
+  function salaLabel() {
+    const m = D.sala.modes[R.sala.auto];
+    salaBtn.textContent = m ? `⏸ ${m.name}` : '▶ Automático';
+    salaBtn.classList.toggle('on', !!m);
+  }
+  salaBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  salaBtn.addEventListener('click', () => {
+    const open = salaModes();
+    if (!open.length) return toast(`Nv ${D.sala.modes[0].level}: ela senta sozinha`);
+    const idx = open.indexOf(D.sala.modes[R.sala.auto]);
+    const nx = open[idx + 1]; // percorre os modos liberados e depois desliga
+    R.sala.auto = nx ? D.sala.modes.indexOf(nx) : -1; R.sala.autoT = 0.3;
+    if (nx) say('sala_' + nx.id, true);
+    salaLabel(); SFX.play('ui');
+  });
+  function enterSala() {
+    tray.hidden = true; R.sala.lift = 0; R.sala.vy = 0; R.sala.auto = -1; salaLabel();
+    setView('sit'); setRoom('sala'); say('salaStart', true);
+  }
+  function exitSala() {
+    if (R.mode !== 'sala') return;
+    R.sala.auto = -1; R.sala.held = false; R.sala.lift = 0; R.sala.hip = R.sala.lean = R.sala.sx = 0;
+    setView('front'); setRoom('room'); bctx.clearRect(0, 0, bg.width, bg.height);
+  }
+  // impacto no sofá: força pela velocidade da queda
+  function salaImpact(v) {
+    const f = clamp(v / 4, 0.1, 1), SA = R.sala;
+    SP.glute_l.boost(1 + f * 2.4); SP.glute_l.kick((Math.random() - 0.5) * 60 * f, 180 + 340 * f);
+    SP.chest.kick(0, 60 + 160 * f); SP.hair.kick((Math.random() - 0.5) * 160 * f, 0);
+    SA.squash = f; bounce(1 + f * 3); SFX.play('thump');
+    if (f > 0.55 && Math.random() < 0.5) SFX.play('sigh');
+    R.blush = Math.min(1, R.blush + 0.1 + f * 0.2);
+  }
+  function salaStep(dt) {
+    const SA = R.sala;
+    SA.squash = Math.max(0, SA.squash - dt * 3);
+    SA.legT += dt * 2.2;
+    const m = D.sala.modes[SA.auto];
+    if (m && S.level < m.level) SA.auto = -1; // segurança: modo bloqueado não roda
+    let hipT = 0, leanT = 0, sxT = 0;
+    if (m && !SA.held) {
+      SA.autoT -= dt;
+      if (SA.autoT <= 0 && SA.lift <= 0) { SA.autoT = m.period; SA.vy = Math.sqrt(2 * 9 * m.height); } // sobe e cai
+      if (m.sway) { const k = Math.sin(R.t * Math.PI * 2 / m.period); hipT = k * 0.07 * m.sway; leanT = k * 0.05 * m.sway; sxT = k * 4 * m.sway; }
+      R.blush = Math.max(R.blush, 0.3 + m.level * 0.08);
+    }
+    SA.hip += (hipT - SA.hip) * Math.min(1, dt * 8); SA.lean += (leanT - SA.lean) * Math.min(1, dt * 8); SA.sx += (sxT - SA.sx) * Math.min(1, dt * 8);
+    if (!SA.held) {
+      SA.vy -= 9 * dt; SA.lift += SA.vy * dt;
+      if (SA.lift <= 0) {
+        SA.lift = 0;
+        if (SA.vy < -0.6) {
+          salaImpact(-SA.vy);
+          if (!m) { // queda feita por você: ela reage
+            if (S.level >= D.shyLevel) { say('salaDrop'); mood(1); addXp(1); }
+            else { say('salaAnnoyed'); mood(-1); if (Math.random() < 0.4) karma(-1); }
+          }
+        }
+        SA.vy = 0;
+      }
+    }
+  }
+  // ponto do mundo -> tela, levando em conta zoom/posição da câmera
+  function camPt(wx, wy) {
+    const W = RIG.world, cx = W[0] / 2, fy = W[1] - 12, c = R.cam;
+    return worldToCss(cx + (wx - cx) * c.s * c.fx + c.x, fy + (wy - fy) * c.s + c.y);
+  }
+  // sofá desenhado em pixel (atrás da personagem); seatY = altura do assento no mundo
+  function drawSofa(x0, x1, seatY, squash) {
+    const c = bctx, d = fxScale, k = (cssRect.w / RIG.world[0]) * R.cam.s;
+    const a = camPt(x0, seatY), b = camPt(x1, seatY), sq = squash * 5 * k;
+    const R_ = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x * d), Math.round(y * d), Math.round(w * d), Math.round(h * d)); };
+    const w = b.x - a.x, y = a.y;
+    R_(a.x - 6 * k, y - 78 * k, w + 12 * k, 82 * k, '#000');           // contorno
+    R_(a.x - 3 * k, y - 75 * k, w + 6 * k, 70 * k, '#7a2f5c');           // encosto
+    R_(a.x, y - 70 * k, w, 6 * k, '#94407a');                              // brilho do encosto
+    R_(a.x - 20 * k, y - 40 * k, 22 * k, 70 * k, '#000'); R_(b.x - 2 * k, y - 40 * k, 22 * k, 70 * k, '#000'); // braços
+    R_(a.x - 17 * k, y - 37 * k, 16 * k, 64 * k, '#6a2850'); R_(b.x + 1 * k, y - 37 * k, 16 * k, 64 * k, '#6a2850');
+    R_(a.x - 3 * k, y - 4 * k + sq, w + 6 * k, 34 * k - sq, '#000');      // assento (afunda no impacto)
+    R_(a.x, y - 1 * k + sq, w, 18 * k - sq, '#a3477f');
+    R_(a.x, y + 17 * k, w, 10 * k, '#5a2244');
+    R_(a.x + 8 * k, y + 27 * k, 8 * k, 8 * k, '#2a1020'); R_(b.x - 16 * k, y + 27 * k, 8 * k, 8 * k, '#2a1020'); // pés
+  }
+  let salaSeat = 0;
+  function drawSala() {
+    bctx.clearRect(0, 0, bg.width, bg.height);
+    if (!salaSeat) { // assento na base do glúteo (centro da deformação + raio)
+      const t = curView().parts.find((p) => p.name === 's_thighF'), w = t && t.warps.find((x) => x.key === 'glute_l');
+      salaSeat = w ? w.cy + w.ry * 0.75 : RIG.world[1] * 0.75;
+    }
+    drawSofa(10, RIG.world[0] - 10, salaSeat, R.sala.squash);
+  }
+  // ele sentado no sofá (lapdance): fica atrás dela
+  function drawBoyfriendSeated() {
+    if (!ATLAS_IMG) return;
+    const W = RIG.world, b = RIG.sprites.boyfriend_sit, wk = 230 / b.h, feet = W[1] - 12;
+    const seat = feet - b.h * wk * 0.36;
+    drawSofa(18, W[0] - 18, seat, 0);
+    const cx = W[0] * 0.58; // um pouco para o lado: aparece atrás dela
+    const p0 = camPt(cx - b.w * wk * 0.5, feet - b.h * wk), p1 = camPt(cx + b.w * wk * 0.5, feet), d = fxScale;
+    bctx.imageSmoothingEnabled = false;
+    bctx.drawImage(ATLAS_IMG, b.u, b.v, b.w, b.h, p0.x * d, p0.y * d, (p1.x - p0.x) * d, (p1.y - p0.y) * d);
+  }
+
   /* ===================== DESMAIO (vista caída) ===================== */
   function faint() {
     S.fainted = true; R.help = 0; tray.hidden = true; setRoom('room'); setView('fallen');
@@ -798,16 +927,22 @@
 
   function setRoom(m) {
     R.mode = m;
-    stage.className = m === 'bath' ? 'bath' : m === 'run' ? 'run' : 'room';
+    stage.className = m === 'bath' ? 'bath' : m === 'run' ? 'run' : m === 'sala' ? 'sala' : 'room';
+    salaBar.hidden = m !== 'sala';
     if (S.sleeping) stage.classList.add('night');
     document.querySelectorAll('#actions button').forEach((b) => b.classList.toggle('on',
       (b.dataset.act === 'bath' && m === 'bath') || (b.dataset.act === 'feed' && !tray.hidden) ||
-      (b.dataset.act === 'sleep' && S.sleeping) || (b.dataset.act === 'turn' && R.view === 'back')));
+      (b.dataset.act === 'sleep' && S.sleeping) || (b.dataset.act === 'turn' && R.view === 'back') || (b.dataset.act === 'sala' && m === 'sala')));
   }
   $('#actions').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const act = b.dataset.act;
     if (S.fainted && act !== 'sleep') return toast('Ela desmaiou! Toque nela para ajudar.');
+    if (act === 'sala') {
+      if (S.sleeping) return toast('Ela está dormindo');
+      return R.mode === 'sala' ? exitSala() : enterSala();
+    }
+    exitSala(); // qualquer outra ação tira ela do sofá
     if (act === 'feed') {
       if (S.sleeping) return toast('Ela está dormindo');
       setView('front'); tray.hidden = !tray.hidden; setRoom(R.mode === 'bath' ? 'room' : R.mode);
@@ -876,6 +1011,7 @@
   function startGame(kind) {
     if (S.energia < D.games.minEnergy) { say('tooTired', true); return; }
     if (S.fainted || S.sleeping) return;
+    exitSala();
     if (kind === 'couple' && !coupleOpen()) return; // só com amor suficiente
     $('#actions').hidden = true; ghud.hidden = false; bubble.hidden = true;
     GAME = GAMES[kind].make();
@@ -1439,6 +1575,7 @@
         const c = bctx, d = fxScale;
         c.clearRect(0, 0, bg.width, bg.height);
         if (R.view !== 'front' || !ATLAS_IMG) return; // de costas a câmera é você (primeira pessoa)
+        if (G.req === 'dance' && G.phase !== 'result') return drawBoyfriendSeated();
         const b = RIG.sprites.boyfriend, k = (cssRect.h * 0.9) / b.h;
         const feet = worldToCss(0, W[1] - 12);
         const x = cssRect.x + cssRect.w * (0.02 + G.bfX * 0.2) - b.w * k * 0.2;
@@ -1548,7 +1685,7 @@
   function camEase(goal, k) { R.cam.s += (goal.s - R.cam.s) * k; R.cam.x += (goal.x - R.cam.x) * k; R.cam.y += (goal.y - R.cam.y) * k; }
   function startScene(make) {
     if (S.sleeping || S.fainted) return;
-    tray.hidden = true; setRoom('room');
+    exitSala(); tray.hidden = true; setRoom('room');
     $('#actions').hidden = true; ghud.hidden = false; gscore.textContent = ''; glives.textContent = '';
     GAME = make();
   }
@@ -1599,6 +1736,7 @@
         R.blush = Math.max(R.blush, 0.6);
         if (t >= DUR) this.finish();
       },
+      drawBack() { bctx.clearRect(0, 0, bg.width, bg.height); drawBoyfriendSeated(); },
       down(e) { const c = clientToCss(e.clientX, e.clientY); spawn('heart', c.x, c.y, 0, -90, 1); SFX.play('pat'); },
       finish() { reward('dance', { karma: 1, mood: 12, xp: 10 }); endScene(); say('danceEnd', true); },
     });
@@ -1695,6 +1833,7 @@
 
     ctx.clearRect(0, 0, fx.width, fx.height);
     if (GAME) { GAME.update(dt); if (GAME) GAME.drawBack(); }
+    else if (R.mode === 'sala' && R.view === 'sit') { salaStep(dt); drawSala(); }
     if (S.sleeping && Math.random() < dt * 0.8) { const c = worldToCss(RIG.world[0] * 0.3, RIG.world[1] - 80); spawn('z', c.x, c.y, 10, -30, 2); }
     if (R.view === 'fallen' && Math.random() < dt * 2) { const h = headPoint(); const c = worldToCss(h.x, h.y); spawn('dizzy', c.x + (Math.random() - 0.5) * 40, c.y, (Math.random() - 0.5) * 30, -15, 1); }
     if (R.mode === 'bath' && Math.random() < dt * 25) spawn('drop', Math.random() * SW, -10, 0, 260 + Math.random() * 80, 2.5);

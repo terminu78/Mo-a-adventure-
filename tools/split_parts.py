@@ -204,6 +204,26 @@ def make_boyfriend(src="art/source/namorado.jpg", height=260):
     return Image.fromarray(sm)
 
 
+def make_boyfriend_sit(src="art/source/namorado_sentado.png", height=200):
+    """Ele sentado (lapdance): fundo cinza com textura sai por saturação/brilho."""
+    rgb = np.asarray(Image.open(src).convert("RGB")).astype(int)
+    sat, lum = rgb.max(2) - rgb.min(2), rgb.sum(2)
+    m = (sat > 38) | (lum < 200) | (lum > 600)
+    m = ndimage.binary_opening(m, iterations=2)
+    lab, n = ndimage.label(m)
+    sizes = ndimage.sum(m, lab, range(1, n + 1))
+    m = np.isin(lab, [i + 1 for i, v in enumerate(sizes) if v > 3000])
+    m = ndimage.binary_fill_holes(ndimage.binary_closing(m, iterations=2))
+    m &= ~((sat < 25) & (lum > 300) & (lum < 560))  # vão entre as pernas (cinza do fundo)
+    m = ndimage.binary_opening(m, iterations=1)
+    im = Image.fromarray(np.dstack([rgb, m * 255]).astype(np.uint8))
+    im = im.crop(im.getbbox())
+    k = height / im.height
+    sm = np.asarray(im.resize((round(im.width * k), height), Image.BOX)).copy()
+    sm[..., 3] = np.where(sm[..., 3] >= 128, 255, 0)
+    return Image.fromarray(sm)
+
+
 def make_shadow(w, h):
     a = np.zeros((h, w, 4), np.uint8)
     for y in range(h):
@@ -394,13 +414,16 @@ def main(front, blink, sleep, out):
     view_info = build_views(small)
     import crawl_rig  # pose rastejando montada da folha de partes
     crawl = crawl_rig.build(0.42)
-    for cp in crawl:
+    import sit_rig  # pose sentada (Sala), sem a peça do quadril
+    sit = sit_rig.build(0.42)
+    for cp in crawl + sit:
         small[cp["name"]] = cp["img"]
 
     # Rubor e sombra: desenhados em pixel art direto na escala do jogo
     small["blush"], blush_xy = make_blush()
     small["monster"] = make_monster()
     small["boyfriend"] = make_boyfriend()
+    small["boyfriend_sit"] = make_boyfriend_sit()
 
     atlas, pos = pack(small)
     atlas.save(out / "atlas.png", optimize=True)
@@ -424,7 +447,7 @@ def main(front, blink, sleep, out):
                           pivot=[round(x + rp["pivot"][0], 2), round(y + rp["pivot"][1], 2)]))
     world = [maxx + MARGIN, maxy + MARGIN]
     sprites = {k: dict(u=pos[k][0], v=pos[k][1], w=small[k].width, h=small[k].height)
-               for k in ("head_blink", "sleep", "blush", "monster", "boyfriend")}
+               for k in ("head_blink", "sleep", "blush", "monster", "boyfriend", "boyfriend_sit")}
     sprites["monster"]["eyes"] = MONSTER_EYES
     sprites["blush"].update(x=round(blush_xy[0] - ox, 2), y=round(blush_xy[1] - oy, 2))
     feet = world[1] - MARGIN
@@ -452,24 +475,27 @@ def main(front, blink, sleep, out):
                                        grid=v["grid"], warps=warps, pivot=[x + w / 2, y + h])],
                            head=list(conv(*v["head"])) if not v.get("fit_w") else [round(x + v["head"][0], 2), round(y + v["head"][1] * 0 + h * 0.35, 2)],
                            zones=zones)
-    # rastejando (colorida, articulada): apoiada no chão e centralizada
-    cx0 = min(cp["x"] for cp in crawl); cx1 = max(cp["x"] + cp["img"].width for cp in crawl)
-    cy1 = max(cp["y"] + cp["img"].height for cp in crawl)
-    dx, dy = (world[0] - (cx1 - cx0)) / 2 - cx0, feet - cy1
-    cparts = []
-    for z, cp in enumerate(crawl):
-        n = cp["name"]; x, y = round(cp["x"] + dx), round(cp["y"] + dy)
-        sx, sy = x - (cp["x"] + dx), y - (cp["y"] + dy)  # arredondamento
-        warps = []
-        for w in cp["warps"]:
-            w = dict(w)
-            if "cx" in w: w["cx"] = round(w["cx"] + dx + sx, 2); w["cy"] = round(w["cy"] + dy + sy, 2)
-            warps.append(w)
-        cparts.append(dict(name=n, z=z, parent=cp["parent"], x=x, y=y, w=cp["img"].width, h=cp["img"].height,
-                           u=pos[n][0], v=pos[n][1], grid=list(cp["grid"]), warps=warps,
-                           pivot=[round(cp["pivot"][0] + dx, 2), round(cp["pivot"][1] + dy, 2)]))
-    head = next(c for c in cparts if c["name"] == "c_head")
-    views["crawl_c"] = dict(parts=cparts, head=[head["x"] + head["w"] / 2, head["y"]], zones={})
+    # poses articuladas (rastejando / sentada): apoiadas no chão e centralizadas
+    def place(rparts, head_name, shift_x=0):
+        cx0 = min(cp["x"] for cp in rparts); cx1 = max(cp["x"] + cp["img"].width for cp in rparts)
+        cy1 = max(cp["y"] + cp["img"].height for cp in rparts)
+        dx, dy = (world[0] - (cx1 - cx0)) / 2 - cx0 + shift_x, feet - cy1
+        cparts = []
+        for z, cp in enumerate(rparts):
+            n = cp["name"]; x, y = round(cp["x"] + dx), round(cp["y"] + dy)
+            sx, sy = x - (cp["x"] + dx), y - (cp["y"] + dy)  # arredondamento
+            warps = []
+            for w in cp["warps"]:
+                w = dict(w)
+                if "cx" in w: w["cx"] = round(w["cx"] + dx + sx, 2); w["cy"] = round(w["cy"] + dy + sy, 2)
+                warps.append(w)
+            cparts.append(dict(name=n, z=z, parent=cp["parent"], x=x, y=y, w=cp["img"].width, h=cp["img"].height,
+                               u=pos[n][0], v=pos[n][1], grid=list(cp["grid"]), warps=warps,
+                               pivot=[round(cp["pivot"][0] + dx, 2), round(cp["pivot"][1] + dy, 2)]))
+        head = next(c for c in cparts if c["name"] == head_name)
+        return dict(parts=cparts, head=[head["x"] + head["w"] / 2, head["y"]], zones={})
+    views["crawl_c"] = place(crawl, "c_head")
+    views["sit"] = place(sit, "s_head", -20)  # um pouco à esquerda: as pernas vão para a direita
     rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites, views=views,
                anchors=dict(mouth=[ANCHORS["mouth"][0] / SCALE - ox, ANCHORS["mouth"][1] / SCALE - oy]))
     (out / "rig.json").write_text(json.dumps(rig, indent=1))

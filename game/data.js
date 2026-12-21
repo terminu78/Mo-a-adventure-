@@ -33,6 +33,16 @@ window.MOA_DATA = Object.freeze({
     steal: { karma: -30 },
   },
 
+  // Sala: modos em que ela senta sozinha, liberados pelo nível de amor
+  // period = segundos entre quicadas, height = altura (0..1), sway = rebolado
+  sala: {
+    modes: [
+      { id: 'soft', name: 'Sentadinha', level: 3, period: 1.5, height: 0.3, sway: 0 },
+      { id: 'sway', name: 'Rebolado', level: 4, period: 1.1, height: 0.35, sway: 1 },
+      { id: 'bounce', name: 'Quicada', level: 5, period: 0.75, height: 0.7, sway: 0.5 },
+    ],
+  },
+
   lines: {
     hello: ['Oi! Senti sua falta.', 'Você voltou!', 'Pronto pra outra aventura?'],
     pat: ['Hehe~ gosto disso.', 'Continua...', 'Que carinho bom!', 'Hmm~'],
@@ -72,6 +82,13 @@ window.MOA_DATA = Object.freeze({
     coupleTooSoft: ['Só isso? Mais forte!', 'Tá fraquinho~'],
     coupleWin: ['Você é o melhor parceiro!', 'Amei brincar com você ♥'],
     coupleTired: ['Ufa... chega por hoje.', 'Vamos descansar um pouco...'],
+    salaStart: ['Ahh, meu sofá favorito~', 'Senta aqui do meu lado?'],
+    salaLift: ['Ei! Pra onde você tá me levando?', 'Hihi, me solta!', 'Opa!'],
+    salaDrop: ['Ai! Que tombo gostoso~', 'Hehe, de novo!', 'Esse sofá é macio, né?'],
+    salaAnnoyed: ['Ei! Me põe no chão!', 'Não me carrega assim!'],
+    sala_soft: ['Vou só ficar sentadinha~', 'Hmm, confortável...'],
+    sala_sway: ['Olha só esse rebolado~', 'Gosta quando eu faço assim?'],
+    sala_bounce: ['Segura o sofá!', 'Quica, quica~'],
     slapLike: ['Ai! Seu bobo...', 'Hmph... de novo e eu me viro!', 'Ei! ...não foi tão ruim.'],
     slapHard: ['AI! Essa doeu!', 'Nossa, que força!', 'Vai ficar marca, sabia?!'],
     slapAnnoyed: ['Ei! Não somos tão íntimos!', 'Quem te deu essa liberdade?!', 'Mais um e você apanha!'],

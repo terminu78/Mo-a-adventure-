@@ -39,12 +39,14 @@ LAYOUT = [
 ]
 
 
-def extract():
-    im = np.asarray(Image.open(SHEET).convert("RGB")).astype(int)
+def extract(sheet=None, box=None, bright=False):
+    im = np.asarray(Image.open(sheet or SHEET).convert("RGB")).astype(int)
     sat = im.max(2) - im.min(2)
     mask = (sat > 45) | (im.sum(2) < 200)  # fundo cinza: pouca saturação e claro
+    if bright:  # tênis brancos/azul-claro (a folha da sala tem fundo cinza mais escuro)
+        mask |= im.sum(2) > 560
     parts = {}
-    for n, (x0, y0, x1, y1) in BOX.items():
+    for n, (x0, y0, x1, y1) in (box or BOX).items():
         x0, y0, x1, y1 = x0 + 6, y0 + 6, x1 - 6, y1 - 6  # tira a moldura
         m = ndimage.binary_opening(mask[y0:y1, x0:x1], iterations=1)
         lab, k = ndimage.label(m)
@@ -56,11 +58,11 @@ def extract():
     return parts
 
 
-def build(scale):
+def build(scale, layout=None, sheet=None, box=None, prefix="c_", bright=False):
     """Devolve as peças já posicionadas e reduzidas: name, img, x, y, pivot, parent, grid, warps (coords da pose)."""
-    src = extract()
+    src = extract(sheet, box, bright)
     T, out = {}, []
-    for e in LAYOUT:
+    for e in (layout or LAYOUT):
         img, (bx, by) = src[e["part"]]
         if e.get("cut"):  # remove um pedaço que não existe nesta pose (coords da folha)
             from PIL import ImageDraw
@@ -109,6 +111,6 @@ def build(scale):
         if e.get("sway"):
             warps.append(dict(key="hair", kind="sway"))
         parent = e.get("rig_parent", e.get("parent"))
-        out.append(dict(name="c_" + e["name"], img=Image.fromarray(sm), x=X * scale, y=Y * scale,
-                        pivot=(tx * scale, ty * scale), parent=("c_" + parent.replace("_ref", "")) if parent else None, grid=e.get("grid", (2, 2)), warps=warps))
+        out.append(dict(name=prefix + e["name"], img=Image.fromarray(sm), x=X * scale, y=Y * scale,
+                        pivot=(tx * scale, ty * scale), parent=(prefix + parent.replace("_ref", "")) if parent else None, grid=e.get("grid", (2, 2)), warps=warps))
     return out
