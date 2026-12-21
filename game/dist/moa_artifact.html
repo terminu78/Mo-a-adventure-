@@ -197,14 +197,14 @@ window.MOA_DATA = Object.freeze({
       const o = JSON.parse(raw);
       if (!o || typeof o.d !== 'string' || hash(SALT + o.d) !== o.h) { tampered = true; return sanitize(null); }
       return sanitize(JSON.parse(o.d));
-    } catch { tampered = true; return sanitize(null); }
+    } catch (e) { tampered = true; return sanitize(null); }
   }
   function save() {
     try {
       S.t = Date.now();
       const d = JSON.stringify(S);
       localStorage.setItem(SAVE_KEY, JSON.stringify({ d, h: hash(SALT + d) }));
-    } catch { /* armazenamento cheio/bloqueado: o jogo continua */ }
+    } catch (e) { /* armazenamento cheio/bloqueado: o jogo continua */ }
   }
   const S = load();
 
@@ -784,8 +784,8 @@ window.MOA_DATA = Object.freeze({
   async function loadAssets() {
     const rig = ASSETS.rig || await (await fetch(ASSETS.rigUrl)).json();
     const img = new Image();
-    img.src = ASSETS.atlasUrl;
-    await img.decode();
+    // onload (e não img.decode) para funcionar em navegadores Android antigos
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = ASSETS.atlasUrl; });
     return { rig, img };
   }
   function start({ rig, img }) {

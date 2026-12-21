@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-9mLmNISWpI7wfolVw1UZqM9PR0YZpWxQeAVTygvg9gw='; script-src 'sha256-87XqO0anXE8TC5dDH+mn43mfmtHQ85C4yQ6NJth5Pow=' 'sha256-o1Vybt3NyOsPRLf58+cuBk7x1/fCKUUFjwcDyw/+v1w=' 'sha256-zN2qrUGoz/TPoL5L+6i8iTXBkQW44EXLXvPtXIxf4v0='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-9mLmNISWpI7wfolVw1UZqM9PR0YZpWxQeAVTygvg9gw='; script-src 'sha256-87XqO0anXE8TC5dDH+mn43mfmtHQ85C4yQ6NJth5Pow=' 'sha256-o1Vybt3NyOsPRLf58+cuBk7x1/fCKUUFjwcDyw/+v1w=' 'sha256-lNy/DvdvMAn6pTRLtLBLz/N2+XgA9GvCkPhk+MWKij8='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Moa Adventure</title>
 <style>* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -197,14 +197,14 @@ window.MOA_DATA = Object.freeze({
       const o = JSON.parse(raw);
       if (!o || typeof o.d !== 'string' || hash(SALT + o.d) !== o.h) { tampered = true; return sanitize(null); }
       return sanitize(JSON.parse(o.d));
-    } catch { tampered = true; return sanitize(null); }
+    } catch (e) { tampered = true; return sanitize(null); }
   }
   function save() {
     try {
       S.t = Date.now();
       const d = JSON.stringify(S);
       localStorage.setItem(SAVE_KEY, JSON.stringify({ d, h: hash(SALT + d) }));
-    } catch { /* armazenamento cheio/bloqueado: o jogo continua */ }
+    } catch (e) { /* armazenamento cheio/bloqueado: o jogo continua */ }
   }
   const S = load();
 
@@ -784,8 +784,8 @@ window.MOA_DATA = Object.freeze({
   async function loadAssets() {
     const rig = ASSETS.rig || await (await fetch(ASSETS.rigUrl)).json();
     const img = new Image();
-    img.src = ASSETS.atlasUrl;
-    await img.decode();
+    // onload (e não img.decode) para funcionar em navegadores Android antigos
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = ASSETS.atlasUrl; });
     return { rig, img };
   }
   function start({ rig, img }) {
