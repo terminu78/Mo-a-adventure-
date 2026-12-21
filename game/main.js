@@ -20,7 +20,7 @@
   const SALT = 'moa|v1|';
   const NEEDS = ['fome', 'higiene', 'energia', 'humor'];
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
-    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, karma: 0, sound: true, t: 0 };
+    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0 };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -39,6 +39,7 @@
     s.bestRhythm = Math.floor(num(d.bestRhythm, 0, 1e7, 0));
     s.bestTrench = Math.floor(num(d.bestTrench, 0, 1e7, 0));
     s.bestHide = Math.floor(num(d.bestHide, 0, 1e7, 0));
+    s.bestCouple = Math.floor(num(d.bestCouple, 0, 1e7, 0));
     s.karma = num(d.karma, -100, 100, 0);
     s.sound = d.sound !== false;
     s.adult = d.adult === true;
@@ -711,16 +712,20 @@
     ctx.beginPath(); ctx.arc(c.x * d, c.y * d, 26 * d, -Math.PI / 2, -Math.PI / 2 + f * 6.283); ctx.stroke(); ctx.globalAlpha = 1;
   }
   // tapa (glúteos, de costas) / apertão (seios, de frente): mais tempo segurando = mais forte
-  function slap(zone, f) {
+  function slapFx(zone, f, wx, wy) {
     const sp = SP[zone], isSlap = zone.startsWith('glute') || zone.startsWith('thigh');
     sp.tx = null; sp.boost(1 + f * 2.2);
     sp.kick((Math.random() - 0.5) * 80 * f, (isSlap ? 120 : 80) + 320 * f);
     if (zone === 'glute_l' && SP.glute_r) SP.glute_r.kick(0, 90 * f); // a outra banda balança junto
     if (zone === 'glute_r') SP.glute_l.kick(0, 90 * f);
     bounce(-2 - 4 * f);
-    const c = worldToCss(drag ? drag.sx : RIG.world[0] / 2, drag ? drag.sy : RIG.world[1] / 2);
+    const c = worldToCss(wx, wy);
     if (isSlap) { SFX.play('slap'); spawn('hand', c.x, c.y, 0, -40, 0.6); if (f > 0.7) spawn('pow', c.x + 14, c.y - 10, 30, -50, 0.7); }
     else SFX.play('squeeze');
+    return isSlap;
+  }
+  function slap(zone, f) {
+    const isSlap = slapFx(zone, f, drag ? drag.sx : RIG.world[0] / 2, drag ? drag.sy : RIG.world[1] / 2);
     R.spam += f; // tapa forte conta mais como insistência
     R.blush = Math.min(1, R.blush + 0.3 + f * 0.4);
     if (R.spam > 5) return bodyTouch(zone);
@@ -856,6 +861,8 @@
       [`🎵 Ritmo  —  recorde ${S.bestRhythm}`, () => startGame('rhythm')],
       [`🪖 Trincheira  —  recorde ${S.bestTrench}`, () => startGame('trench')],
       [`👹 Esconde-esconde  —  recorde ${S.bestHide}`, () => startGame('hide')],
+      coupleOpen() ? [`💞 Pedidos dela  —  recorde ${S.bestCouple}`, () => startGame('couple'), 'good']
+        : [`🔒 Pedidos dela — Nv ${D.love.couple.level} · bondade ${D.love.couple.karma}`, () => {}, 'good', true],
       ['Voltar', () => {}, 'ghost'],
     ]);
   }
@@ -869,6 +876,7 @@
   function startGame(kind) {
     if (S.energia < D.games.minEnergy) { say('tooTired', true); return; }
     if (S.fainted || S.sleeping) return;
+    if (kind === 'couple' && !coupleOpen()) return; // só com amor suficiente
     $('#actions').hidden = true; ghud.hidden = false; bubble.hidden = true;
     GAME = GAMES[kind].make();
   }
@@ -1342,12 +1350,185 @@
     };
   }
 
+  /* ---- Pedidos dela (casal, só com amor alto): ela pede um carinho e você atende do jeito certo ---- */
+  function coupleOpen() { const r = D.love.couple; return S.level >= r.level && S.karma >= r.karma; }
+  function coupleGame() {
+    setView('front'); setRoom('room'); say('coupleStart', true);
+    const W = RIG.world, ROUNDS = 10;
+    const G = { score: 0, lives: 3, round: 0, phase: 'intro', pt: 1.8, req: null, prev: null, fb: [],
+      hold: null, force: 0, band: [0.3, 0.6], bandT: 0, inT: 0, overT: 0, ph: 0, mus: null, hits: {}, bfX: 0 };
+    const NAMES = { kiss: '💋 Beijo', slapSoft: '✋ Tapinha leve', slapHard: '✋ Tapa forte', grind: '🍑 Dança colada', dance: '💃 Lapdance' };
+    setGameHud(0, 3, 3);
+    function fb(text, color) { G.fb.push({ text, t: 1, color }); }
+    function next() {
+      if (G.lives <= 0 || G.round >= ROUNDS) return G.phase = 'end', G.pt = 1.2, say(G.lives > 0 ? 'coupleWin' : 'coupleTired', true);
+      G.round++;
+      let r; do r = ['kiss', 'slapSoft', 'slapHard', 'grind', 'dance'][(Math.random() * 5) | 0]; while (r === G.prev);
+      G.req = G.prev = r; G.phase = 'ask'; G.pt = 1.1; G.hold = null; G.force = 0; G.inT = 0; G.overT = 0; G.hits = {};
+      setView(r === 'kiss' || r === 'dance' ? 'front' : 'back');
+      say('req_' + r, true); SFX.play('ui');
+    }
+    function done(ok, line) {
+      if (G.phase !== 'act') return;
+      G.phase = 'result'; G.pt = 1.1; G.hold = null;
+      if (G.mus) G.mus = null;
+      if (ok) { G.score += 100 + G.round * 10; fb('Isso! +' + (100 + G.round * 10), '#7cf29a'); say(line || 'coupleGood', true); burst('heart', 4); SFX.play('coin'); R.happyEyes = 0.8; }
+      else { G.lives--; fb('Errou', '#ff5c7a'); say(line || 'coupleMiss', true); SFX.play('miss'); }
+      setGameHud(G.score, G.lives, 3);
+    }
+    function start() {
+      G.phase = 'act';
+      G.pt = { kiss: 3.2, slapSoft: 4, slapHard: 4, grind: 6, dance: 0 }[G.req];
+      if (G.req === 'grind') { G.band = [0.25, 0.5]; G.bandT = 2; }
+      if (G.req === 'dance') {
+        G.mus = music('lounge', (k) => { if (k % 2) return; const s = (k / 2) % 2 ? 1 : -1;
+          R.swayTarget = s * 2; bounce(3); SP.chest.kick(s * 20, 40); SP.hair.kick(s * 80, 0); });
+        G.pt = 16 * G.mus.sd + 0.4; // 8 batidas
+      }
+    }
+    const beatLen = () => G.mus.sd * 2;
+    return {
+      update(dt) {
+        G.pt -= dt;
+        for (const f of G.fb) f.t -= dt; G.fb = G.fb.filter((f) => f.t > 0);
+        const front = R.view === 'front';
+        // ele chega perto no beijo e fica olhando no lapdance
+        G.bfX += (((G.req === 'kiss' && G.phase !== 'ask') ? 1 : 0) - G.bfX) * Math.min(1, dt * 4);
+        if (G.phase === 'intro' && G.pt <= 0) next();
+        else if (G.phase === 'ask' && G.pt <= 0) start();
+        else if (G.phase === 'result' && G.pt <= 0) { R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; next(); }
+        else if (G.phase === 'end' && G.pt <= 0) return this.finish();
+        if (G.phase !== 'act') { camEase(CAM0, Math.min(1, dt * 4)); return; }
+        if (G.req === 'grind') {
+          // segurar = mais força; soltar = alivia. Ela pede o ritmo (faixa) e muda de ideia
+          G.force = clamp(G.force + (G.hold ? 0.55 : -0.8) * dt, 0, 1);
+          G.bandT -= dt;
+          if (G.bandT <= 0) {
+            G.bandT = 2;
+            const c = [0.3, 0.55, 0.8][(Math.random() * 3) | 0], b = [c - 0.13, c + 0.13];
+            say(c < 0.4 ? 'grindSlow' : c > 0.7 ? 'grindHard' : 'grindMid', true); G.band = b;
+          }
+          const inb = G.force >= G.band[0] && G.force <= G.band[1];
+          if (inb) { G.inT += dt; G.score += Math.round(dt * 60); setGameHud(G.score, G.lives, 3); }
+          G.overT = G.force > G.band[1] + 0.12 ? G.overT + dt : Math.max(0, G.overT - dt);
+          if (G.overT > 0.8) { G.force = 0.1; return done(false, 'coupleTooHard'); } // ela pede para ir devagar: respeite
+          const prevPh = G.ph; G.ph += dt * (2 + G.force * 6);
+          if (Math.floor(prevPh / Math.PI) !== Math.floor(G.ph / Math.PI) && G.force > 0.05) {
+            SP.glute_l.boost(1 + G.force * 2); SP.glute_r.boost(1 + G.force * 2);
+            SP.glute_l.kick(0, -60 - 260 * G.force); SP.glute_r.kick(0, -60 - 260 * G.force); SP.hair.kick(40 * G.force, 0);
+            bounce(1 + G.force * 3); if (G.force > 0.5 && Math.random() < 0.35) SFX.play('sigh');
+            if (inb && Math.random() < 0.5) burst('heart', 1, W[0] / 2, W[1] * 0.5);
+          }
+          const push = Math.sin(G.ph) * G.force;
+          camEase(camFocus(W[0] / 2, W[1] * 0.58, 1.35 + push * 0.04, W[0] / 2, W[1] * 0.55), Math.min(1, dt * 5));
+          R.cam.lean = push * 0.015;
+          if (G.pt <= 0) done(G.inT >= 2.6, G.inT >= 2.6 ? 'grindDone' : 'coupleMiss');
+        } else if (G.req === 'dance') {
+          G.mus.tick();
+          const now = G.mus.time(), bt = beatLen(), k = Math.round(now / bt);
+          if (now - k * bt > 0.2 && k >= 0 && !G.hits[k]) G.hits[k] = -1; // passou sem tocar
+          R.cam.lean = Math.sin(now * Math.PI / bt) * 0.05; R.blush = Math.max(R.blush, 0.6);
+          camEase(camFocus(W[0] / 2, W[1] * 0.55, 1.3, W[0] / 2, W[1] * 0.5), Math.min(1, dt * 3));
+          if (G.pt <= 0) { const n = Object.values(G.hits).filter((v) => v > 0).length; done(n >= 5, n >= 5 ? 'danceEnd' : 'coupleMiss'); }
+        } else {
+          if (front) camEase(CAM0, Math.min(1, dt * 4));
+          if (G.pt <= 0) done(false, 'coupleSlow');
+        }
+      },
+      drawBack() {
+        const c = bctx, d = fxScale;
+        c.clearRect(0, 0, bg.width, bg.height);
+        if (R.view !== 'front' || !ATLAS_IMG) return; // de costas a câmera é você (primeira pessoa)
+        const b = RIG.sprites.boyfriend, k = (cssRect.h * 0.9) / b.h;
+        const feet = worldToCss(0, W[1] - 12);
+        const x = cssRect.x + cssRect.w * (0.02 + G.bfX * 0.2) - b.w * k * 0.2;
+        c.imageSmoothingEnabled = false;
+        c.drawImage(ATLAS_IMG, b.u, b.v, b.w, b.h, x * d, (feet.y - b.h * k) * d, b.w * k * d, b.h * k * d);
+      },
+      drawFront() {
+        const d = fxScale;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        if (G.req && (G.phase === 'ask' || G.phase === 'act')) { // pedido atual
+          ctx.font = `bold ${20 * d}px system-ui, sans-serif`; ctx.fillStyle = '#ffd0e6';
+          ctx.fillText(`${G.round}/${ROUNDS}  ${NAMES[G.req]}`, SW / 2 * d, SH * 0.2 * d);
+          if (G.phase === 'act' && G.req !== 'dance' && G.req !== 'grind') { // tempo restante
+            const max = G.req === 'kiss' ? 3.2 : 4;
+            ctx.fillStyle = '#ffffff30'; ctx.fillRect(SW * 0.25 * d, SH * 0.24 * d, SW * 0.5 * d, 6 * d);
+            ctx.fillStyle = '#ff8fc8'; ctx.fillRect(SW * 0.25 * d, SH * 0.24 * d, SW * 0.5 * clamp(G.pt / max, 0, 1) * d, 6 * d);
+          }
+        }
+        if (G.phase === 'act' && (G.req === 'slapSoft' || G.req === 'slapHard')) { // anel com a faixa pedida
+          const band = G.req === 'slapSoft' ? [0.15, 0.5] : [0.75, 1];
+          const p = G.hold ? clientToCss(G.hold.cx, G.hold.cy) : { x: SW / 2, y: SH * 0.62 };
+          const a0 = -Math.PI / 2;
+          ctx.lineWidth = 8 * d; ctx.strokeStyle = '#7cf29a66';
+          ctx.beginPath(); ctx.arc(p.x * d, p.y * d, 30 * d, a0 + band[0] * 6.283, a0 + band[1] * 6.283); ctx.stroke();
+          if (G.hold) {
+            const f = clamp((performance.now() - G.hold.t0) / 1000 / HOLD_FULL, 0.15, 1);
+            ctx.lineWidth = 4 * d; ctx.strokeStyle = f >= band[0] && f <= band[1] ? '#7cf29a' : '#ffd0e6';
+            ctx.beginPath(); ctx.arc(p.x * d, p.y * d, 30 * d, a0, a0 + f * 6.283); ctx.stroke();
+          }
+        }
+        if (G.phase === 'act' && G.req === 'grind') { // medidor vertical: força x faixa pedida
+          const x = SW - 34, y0 = SH * 0.3, h = SH * 0.4;
+          ctx.fillStyle = '#00000055'; ctx.fillRect(x * d, y0 * d, 18 * d, h * d);
+          ctx.fillStyle = '#7cf29a88'; ctx.fillRect(x * d, (y0 + h * (1 - G.band[1])) * d, 18 * d, h * (G.band[1] - G.band[0]) * d);
+          ctx.fillStyle = G.overT > 0 ? '#ff5c7a' : '#ff8fc8'; ctx.fillRect((x - 4) * d, (y0 + h * (1 - G.force) - 3) * d, 26 * d, 6 * d);
+          ctx.font = `${12 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff';
+          ctx.fillText('força', (x + 9) * d, (y0 - 12) * d);
+          ctx.fillText('segure', SW / 2 * d, SH * 0.88 * d);
+        }
+        if (G.phase === 'act' && G.req === 'dance' && G.mus) { // anel no ritmo
+          const now = G.mus.time(), bt = beatLen(), ph = ((now % bt) + bt) % bt / bt;
+          const r = 22 + (1 - ph) * 24;
+          ctx.lineWidth = 3 * d; ctx.strokeStyle = '#ffd35c';
+          ctx.beginPath(); ctx.arc(SW / 2 * d, SH * 0.86 * d, r * d, 0, 6.283); ctx.stroke();
+          ctx.beginPath(); ctx.arc(SW / 2 * d, SH * 0.86 * d, 22 * d, 0, 6.283); ctx.stroke();
+          const n = Object.values(G.hits).filter((v) => v > 0).length;
+          ctx.font = `${13 * d}px system-ui, sans-serif`; ctx.fillStyle = '#fff';
+          ctx.fillText(`toque no ritmo  ${n}/5`, SW / 2 * d, SH * 0.94 * d);
+        }
+        ctx.font = `bold ${22 * d}px system-ui, sans-serif`;
+        for (const f of G.fb) { ctx.globalAlpha = Math.min(1, f.t * 2); ctx.fillStyle = f.color; ctx.fillText(f.text, SW / 2 * d, (SH * 0.32 - (1 - f.t) * 30) * d); }
+        ctx.globalAlpha = 1;
+      },
+      down(e) {
+        if (G.phase !== 'act') return;
+        const w = clientToWorld(e.clientX, e.clientY), hit = hitTest(w.x, w.y), z = hit ? zoneOf(hit) : null;
+        if (G.req === 'kiss') {
+          if (z === 'head') { SFX.play('kiss'); burst('kiss', 1); R.blush = 1; R.headTarget = -0.05; R.headHold = 0.8; SP.chest.kick(0, -30); done(true, 'afterKiss'); }
+        } else if (G.req === 'slapSoft' || G.req === 'slapHard') {
+          if (z === 'glute_l' || z === 'glute_r') { G.hold = { zone: z, t0: performance.now(), cx: e.clientX, cy: e.clientY, wx: w.x, wy: w.y }; stage.setPointerCapture(e.pointerId); }
+        } else if (G.req === 'grind') {
+          G.hold = { id: e.pointerId }; stage.setPointerCapture(e.pointerId);
+        } else if (G.req === 'dance' && G.mus) {
+          const now = G.mus.time(), bt = beatLen(), k = Math.round(now / bt);
+          if (Math.abs(now - k * bt) < 0.16 && !G.hits[k]) { G.hits[k] = 1; SFX.play('tap'); const c = clientToCss(e.clientX, e.clientY); spawn('heart', c.x, c.y, 0, -90, 1); }
+          else SFX.play('miss');
+        }
+      },
+      move() {},
+      up() {
+        const h = G.hold; G.hold = null;
+        if (!h || G.phase !== 'act' || !h.zone) return;
+        const f = clamp((performance.now() - h.t0) / 1000 / HOLD_FULL, 0.15, 1);
+        slapFx(h.zone, f, h.wx, h.wy);
+        R.blush = Math.min(1, R.blush + 0.3 + f * 0.4);
+        if (G.req === 'slapSoft') done(f <= 0.5, f <= 0.5 ? 'slapLike' : 'coupleTooHard');
+        else done(f >= 0.75, f >= 0.75 ? 'slapHard' : 'coupleTooSoft');
+      },
+      cancel() { G.hold = null; },
+      finish() { bctx.clearRect(0, 0, bg.width, bg.height); endGame('couple', G.score); },
+    };
+  }
+
   const GAMES = {
     run: { best: 'bestRun', xpK: 0.08, make: runGame },
     stars: { best: 'bestStars', xpK: 1, make: starsGame },
     rhythm: { best: 'bestRhythm', xpK: 0.004, make: rhythmGame },
     trench: { best: 'bestTrench', xpK: 0.03, make: trenchGame },
     hide: { best: 'bestHide', xpK: 0.03, make: hideGame },
+    couple: { best: 'bestCouple', xpK: 0.02, make: coupleGame },
   };
 
   /* ===================== INTERAÇÕES (bondade / maldade) ===================== */

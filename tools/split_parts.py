@@ -182,6 +182,28 @@ def make_monster(src="art/source/monstro.png"):
     return Image.fromarray(sm)
 
 
+def make_boyfriend(src="art/source/namorado.jpg", height=260):
+    """Personagem do jogador: fundo azul-escuro liso sai por preenchimento a partir das bordas."""
+    rgb = np.asarray(Image.open(src).convert("RGB")).astype(int)
+    bgc = np.median(np.concatenate([rgb[:8].reshape(-1, 3), rgb[:, :8].reshape(-1, 3)]), 0)
+    # fundo + sombra no chão (jpg tem ruído); o fundo é azulado (G > R), a sombra do rosto não
+    near = (np.abs(rgb - bgc).sum(2) < 42) & (rgb[..., 1] > rgb[..., 0])
+    lab, n = ndimage.label(near)
+    border = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    bgm = np.isin(lab, list(border))
+    m = ndimage.binary_opening(~bgm, iterations=2)
+    lab, n = ndimage.label(m)
+    sizes = ndimage.sum(m, lab, range(1, n + 1))
+    m = np.isin(lab, [i + 1 for i, v in enumerate(sizes) if v > 2000])  # corpo + cabelo (podem ficar separados)
+    m = ndimage.binary_fill_holes(m)
+    im = Image.fromarray(np.dstack([rgb, m * 255]).astype(np.uint8))
+    im = im.crop(im.getbbox())
+    k = height / im.height
+    sm = np.asarray(im.resize((round(im.width * k), height), Image.BOX)).copy()
+    sm[..., 3] = np.where(sm[..., 3] >= 128, 255, 0)
+    return Image.fromarray(sm)
+
+
 def make_shadow(w, h):
     a = np.zeros((h, w, 4), np.uint8)
     for y in range(h):
@@ -378,6 +400,7 @@ def main(front, blink, sleep, out):
     # Rubor e sombra: desenhados em pixel art direto na escala do jogo
     small["blush"], blush_xy = make_blush()
     small["monster"] = make_monster()
+    small["boyfriend"] = make_boyfriend()
 
     atlas, pos = pack(small)
     atlas.save(out / "atlas.png", optimize=True)
@@ -401,7 +424,7 @@ def main(front, blink, sleep, out):
                           pivot=[round(x + rp["pivot"][0], 2), round(y + rp["pivot"][1], 2)]))
     world = [maxx + MARGIN, maxy + MARGIN]
     sprites = {k: dict(u=pos[k][0], v=pos[k][1], w=small[k].width, h=small[k].height)
-               for k in ("head_blink", "sleep", "blush", "monster")}
+               for k in ("head_blink", "sleep", "blush", "monster", "boyfriend")}
     sprites["monster"]["eyes"] = MONSTER_EYES
     sprites["blush"].update(x=round(blush_xy[0] - ox, 2), y=round(blush_xy[1] - oy, 2))
     feet = world[1] - MARGIN
