@@ -177,6 +177,8 @@
       shot: (t) => hiss(t, 0.001, 0.08, 0.45, 'lowpass', 3200, 700, 1),
       warn: (t) => { tone('square', 440, 440, t, 0.005, 0.1, 0.07); tone('square', 440, 440, t + 0.2, 0.005, 0.1, 0.07); },
       miss: (t) => tone('sawtooth', 200, 120, t, 0.005, 0.14, 0.06),
+      slap: (t) => { hiss(t, 0.001, 0.06, 0.7, 'highpass', 1800, 1200, 0.8); hiss(t, 0.001, 0.12, 0.35, 'bandpass', 900, 500, 1.5); tone('sine', 140, 70, t, 0.002, 0.1, 0.35); },
+      squeeze: (t) => { tone('sine', 300, 220, t, 0.02, 0.18, 0.12); hiss(t, 0.01, 0.12, 0.12, 'bandpass', 1200, 800, 2); },
       kick: (t) => tone('sine', 150, 45, t, 0.002, 0.22, 0.7),
       snare: (t) => { hiss(t, 0.002, 0.14, 0.3, 'highpass', 1500, 1500, 0.7); tone('triangle', 220, 180, t, 0.002, 0.08, 0.15); },
       hat: (t) => hiss(t, 0.001, 0.035, 0.14, 'highpass', 7000, 7000, 0.7),
@@ -270,16 +272,18 @@
 
   /* ===================== MOLAS ===================== */
   class Spring {
-    constructor(k, c, max) { this.k = k; this.c = c; this.max = max; this.x = 0; this.y = 0; this.vx = 0; this.vy = 0; this.tx = null; this.ty = 0; }
+    constructor(k, c, max) { this.k = k; this.c = c; this.max = max; this.base = max; this.x = 0; this.y = 0; this.vx = 0; this.vy = 0; this.tx = null; this.ty = 0; }
     step(dt, ax, ay) {
       let fx = -this.k * this.x - this.c * this.vx + ax;
       let fy = -this.k * this.y - this.c * this.vy + ay;
       if (this.tx !== null) { fx += 3 * this.k * (this.tx - this.x); fy += 3 * this.k * (this.ty - this.y); } // segurando
       this.vx += fx * dt; this.vy += fy * dt;
+      if (this.max > this.base) this.max = Math.max(this.base, this.max - this.base * 1.6 * dt); // folga extra volta aos poucos
       this.x = clamp(this.x + this.vx * dt, -this.max, this.max);
       this.y = clamp(this.y + this.vy * dt, -this.max, this.max);
     }
     kick(vx, vy) { this.vx += vx; this.vy += vy; }
+    boost(f) { this.max = Math.max(this.max, this.base * f); }
   }
   // Ajuste fino da física aqui (rigidez, amortecimento, deslocamento máximo em pixels)
   const SP = {
@@ -408,12 +412,11 @@
         case 'arm_r': L = local(px, py, SP.armR.x - Math.sin(R.t * 1.1 + 0.5) * 0.015, 1, 1, 0, 0); break;
         case 'back': L = local(px, py, R.sway * 0.012, 1 + breath * 0.004, 1 + breath * 0.008, 0, 0); break;
         case 'fallen': L = local(px, py, 0, 1, 1 + Math.sin(R.t * 1.2) * 0.012, 0, 0); break;
+        case 'sleep_b1': case 'sleep_b2': case 'sleep_b3': L = local(px, py, 0, 1 + breath * 0.004, 1 + Math.sin(R.t * 1.2) * 0.012, 0, 0); break;
         case 'celebrate': L = local(px, py, 0, 1, 1, 0, -Math.abs(Math.sin(R.t * 6)) * 6); break;
         // rastejando (articulada): braço da frente com perna de trás, e vice-versa
         case 'c_torso': L = local(px, py, Math.sin(ph * 2) * 0.02 * amt, 1, 1 + breath * 0.01, 0, -Math.abs(sw) * 2.5 * amt); break;
-        case 'c_hip': L = local(px, py, sw * 0.05 * amt, 1, 1, 0, 0); break;
         case 'c_armF': L = local(px, py, sw * 0.2 * amt, 1, 1, 0, 0); break;
-        case 'c_armB': L = local(px, py, -sw * 0.2 * amt, 1, 1, 0, 0); break;
         case 'c_legF': L = local(px, py, -sw * 0.12 * amt, 1, 1, 0, 0); break;
         case 'c_legB': L = local(px, py, sw * 0.12 * amt, 1, 1, 0, 0); break;
         case 'c_head': L = local(px, py, SP.head.x + Math.sin(ph * 2 + 1) * 0.04 * amt + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
@@ -461,9 +464,9 @@
     const bl = RIG.sprites.blush;
     quadAt(extra.blush, byName.head.M, bl.x, bl.y, bl.w, bl.h, bl.u, bl.v, front && !S.sleeping ? R.blush : 0);
     // sprite dormindo (respira devagar)
-    const sl = RIG.sprites.sleep, W = RIG.world;
+    const sl = RIG.sprites.sleep, W = RIG.world, sleepBack = R.view.startsWith('sleep_b');
     const sy = 1 + Math.sin(R.t * 1.2) * 0.015, x0 = (W[0] - sl.w) / 2, y1 = W[1] - 14;
-    quadAt(extra.sleep, local(W[0] / 2, y1, 0, 1, sy, 0, 0), x0, y1 - sl.h, sl.w, sl.h, sl.u, sl.v, S.sleeping ? 1 : 0);
+    quadAt(extra.sleep, local(W[0] / 2, y1, 0, 1, sy, 0, 0), x0, y1 - sl.h, sl.w, sl.h, sl.u, sl.v, S.sleeping && !sleepBack ? 1 : 0);
   }
   function quadAt(v0, M, x, y, w, h, u, v, a) {
     const c = [[x, y, u, v], [x + w, y, u + w, v], [x, y + h, u, v + h], [x + w, y + h, u + w, v + h]];
@@ -480,7 +483,7 @@
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts);
     const view = curView();
-    if (!S.sleeping) gl.drawElements(gl.TRIANGLES, view.count, gl.UNSIGNED_SHORT, view.i0 * 2);
+    if (!S.sleeping || R.view.startsWith('sleep_b')) gl.drawElements(gl.TRIANGLES, view.count, gl.UNSIGNED_SHORT, view.i0 * 2);
     gl.drawElements(gl.TRIANGLES, extra.count, gl.UNSIGNED_SHORT, extra.i0 * 2);
   }
 
@@ -488,6 +491,7 @@
   const anchors = {}; // posição/velocidade de cada região para inércia
   function physics(dt) {
     R.t += dt;
+    chargeStep();
     poseMatrices();
     for (const p of curView().parts) for (const w of p.warps) {
       if (!w.cx || w.key === 'hair') continue;
@@ -527,7 +531,7 @@
     const c = worldToCss(wx, wy);
     for (let i = 0; i < n; i++) spawn(kind, c.x, c.y, (Math.random() - 0.5) * 120, -60 - Math.random() * 90, 1 + Math.random() * 0.6);
   }
-  const GLYPH = { kiss: '💋', ghost: '👻', note: '🎵', heart: '❤️', anger: '💢', sparkle: '✨', z: '💤', dizzy: '💫', crumb: '' };
+  const GLYPH = { kiss: '💋', ghost: '👻', note: '🎵', heart: '❤️', anger: '💢', sparkle: '✨', z: '💤', dizzy: '💫', hand: '✋', pow: '💥', crumb: '' };
   function stepParticles(dt) {
     const dpr = fxScale;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -622,7 +626,7 @@
     if (S.sleeping) { if (hit) { say('sleep'); burst('z', 1); } return; }
     if (!hit) return;
     stage.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, zone: zoneOf(hit), sx: w.x, sy: w.y, lx: w.x, ly: w.y, dist: 0, moved: false };
+    drag = { id: e.pointerId, zone: zoneOf(hit), sx: w.x, sy: w.y, lx: w.x, ly: w.y, dist: 0, moved: false, t0: performance.now(), cx: e.clientX, cy: e.clientY };
   });
   stage.addEventListener('pointermove', (e) => {
     if (GAME) return GAME.move && GAME.move(e);
@@ -630,7 +634,7 @@
     const w = clientToWorld(e.clientX, e.clientY);
     const dx = w.x - drag.lx, dy = w.y - drag.ly, d = Math.hypot(dx, dy);
     drag.lx = w.x; drag.ly = w.y; drag.dist += d;
-    if (drag.dist > 3) drag.moved = true;
+    if (drag.dist > 3 && !drag.moved) { drag.moved = true; if (JIGGLE[drag.zone]) SP[drag.zone].max = SP[drag.zone].base; }
     const z = drag.zone;
     if (R.mode === 'bath') { // esfregar = espuma + higiene
       S.higiene = clamp(S.higiene + d * 0.08, 0, 100);
@@ -655,7 +659,10 @@
     if (!drag || e.pointerId !== drag.id) return;
     const z = drag.zone;
     if (JIGGLE[z]) SP[z].tx = null;
-    if (!drag.moved && R.mode !== 'bath') tap(z, drag.sx);
+    if (!drag.moved && R.mode !== 'bath') {
+      if (JIGGLE[z]) slap(z, holdPower());
+      else tap(z, drag.sx);
+    }
     drag = null;
   }
   stage.addEventListener('pointerup', endDrag);
@@ -684,6 +691,45 @@
     } else if (JIGGLE[zone]) {
       SP[zone].kick((Math.random() - 0.5) * 40, 60);
       bodyTouch(zone);
+    }
+  }
+  // segurar parado = carregar força (0.15 toque rápido ... 1 depois de ~0.9 s)
+  const HOLD_FULL = 0.9;
+  function holdPower() { return drag ? clamp((performance.now() - drag.t0) / 1000 / HOLD_FULL, 0.15, 1) : 0.15; }
+  function charging() { return drag && !drag.moved && JIGGLE[drag.zone] && R.mode !== 'bath' && !GAME; }
+  // enquanto carrega: a região afunda sob o dedo (deformação cresce com o tempo)
+  function chargeStep() {
+    if (!charging()) return;
+    const f = holdPower(), sp = SP[drag.zone];
+    sp.boost(1 + f * 1.4); sp.tx = 0; sp.ty = f * sp.max * 0.55;
+  }
+  function drawCharge() {
+    if (!charging()) return;
+    const f = holdPower(); if (f <= 0.2) return;
+    const c = clientToCss(drag.cx, drag.cy), d = fxScale;
+    ctx.globalAlpha = 0.85; ctx.lineWidth = 4 * d; ctx.strokeStyle = f >= 1 ? '#ff4d6d' : '#ffd0e6';
+    ctx.beginPath(); ctx.arc(c.x * d, c.y * d, 26 * d, -Math.PI / 2, -Math.PI / 2 + f * 6.283); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // tapa (glúteos, de costas) / apertão (seios, de frente): mais tempo segurando = mais forte
+  function slap(zone, f) {
+    const sp = SP[zone], isSlap = zone.startsWith('glute') || zone.startsWith('thigh');
+    sp.tx = null; sp.boost(1 + f * 2.2);
+    sp.kick((Math.random() - 0.5) * 80 * f, (isSlap ? 120 : 80) + 320 * f);
+    if (zone === 'glute_l' && SP.glute_r) SP.glute_r.kick(0, 90 * f); // a outra banda balança junto
+    if (zone === 'glute_r') SP.glute_l.kick(0, 90 * f);
+    bounce(-2 - 4 * f);
+    const c = worldToCss(drag ? drag.sx : RIG.world[0] / 2, drag ? drag.sy : RIG.world[1] / 2);
+    if (isSlap) { SFX.play('slap'); spawn('hand', c.x, c.y, 0, -40, 0.6); if (f > 0.7) spawn('pow', c.x + 14, c.y - 10, 30, -50, 0.7); }
+    else SFX.play('squeeze');
+    R.spam += f; // tapa forte conta mais como insistência
+    R.blush = Math.min(1, R.blush + 0.3 + f * 0.4);
+    if (R.spam > 5) return bodyTouch(zone);
+    if (S.level >= D.shyLevel) {
+      say(isSlap ? (f > 0.7 ? 'slapHard' : 'slapLike') : (f > 0.7 ? 'squeezeHard' : 'shy'), true);
+      mood(1); addXp(1); R.happyEyes = 0.5; SFX.play(f > 0.7 ? 'huh' : 'sigh');
+    } else {
+      say(isSlap ? 'slapAnnoyed' : 'annoyed', true); mood(-2 - f * 2); karma(-2); SFX.play('huh'); burst('anger', 1);
+      R.headTarget = 0.08; R.headHold = 1.2;
     }
   }
   // Toque no corpo: reação depende da afeição e de insistência (spam)
@@ -767,12 +813,15 @@
       else { setRoom('bath'); R.bathDone = S.higiene >= 100; say('bathStart', true); }
     } else if (act === 'sleep') {
       tray.hidden = true;
-      if (!S.sleeping) { S.sleeping = true; S.fainted = false; say('sleep', true); setRoom('room'); }
+      if (!S.sleeping) { S.sleeping = true; S.fainted = false; setView('front'); say('sleep', true); setRoom('room'); }
       else { S.sleeping = false; setView('front'); say(S.energia < 40 ? 'wakeTired' : 'wake', true); if (S.energia < 40) mood(-3); setRoom('room'); }
       save();
     } else if (act === 'turn') {
-      if (S.sleeping) return toast('Ela está dormindo');
       tray.hidden = true;
+      if (S.sleeping) { // dormindo: alterna de lado / de bruços, sem acordar
+        const seq = ['front', 'sleep_b1', 'sleep_b2', 'sleep_b3'];
+        setView(seq[(seq.indexOf(R.view) + 1) % seq.length]); SFX.play('ui'); return;
+      }
       setView(R.view === 'back' ? 'front' : 'back'); say(R.view === 'back' ? 'turnBack' : 'turnFront'); bounce(-3);
       setRoom(R.mode);
     } else if (act === 'love') {
@@ -1496,6 +1545,7 @@
 
     writeVertices();
     draw();
+    drawCharge();
     if (GAME) GAME.drawFront();
     stepParticles(dt);
     raf = requestAnimationFrame(frame);

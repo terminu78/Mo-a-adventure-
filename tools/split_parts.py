@@ -83,6 +83,10 @@ VIEWS = {
         dict(key="chest", cx=192, cy=140, rx=14, ry=18),
         dict(key="hair", cx=170, cy=85, rx=40, ry=45, axis="x"),
     ]),
+    # dormindo de bruços/de lado (o botão Virar alterna enquanto ela dorme)
+    "sleep_b1": dict(src="art/source/dormindo_costas1.png", cutout=True, grid=(2, 2), fit_w=236, head=(60, 100)),
+    "sleep_b2": dict(src="art/source/dormindo_costas2.png", cutout=True, grid=(2, 2), fit_w=200, head=(60, 100)),
+    "sleep_b3": dict(src="art/source/dormindo_costas3.png", cutout=True, grid=(2, 2), fit_w=220, head=(60, 100)),
     "celebrate": dict(src="art/source/pulando.webp", grid=(2, 2), head=(200, 40), blue_bg=True),
 }
 
@@ -101,6 +105,17 @@ def build_views(small):
             m = ndimage.binary_fill_holes(m)
             col = np.zeros(rgb.shape, np.uint8); col[...] = (16, 8, 26)
             im = Image.fromarray(np.dstack([col, m.astype(np.uint8) * 255]))
+        if v.get("cutout"):  # já recortada: limpa a franja verde/cinza da borda
+            a = np.asarray(im).astype(int)
+            al = a[..., 3] > 128
+            green = (a[..., 1] > a[..., 0] + 10) & (a[..., 1] > a[..., 2])
+            al &= ~green
+            al = ndimage.binary_opening(al, iterations=1)
+            lab, n = ndimage.label(al)
+            al = lab == (np.argmax(ndimage.sum(al, lab, range(1, n + 1))) + 1)
+            al = ndimage.binary_fill_holes(al)
+            a[..., 3] = al * 255
+            im = Image.fromarray(a.astype(np.uint8))
         if v.get("blue_bg"):
             rgb = np.asarray(im.convert("RGB")).astype(int)
             sil = silhouette(rgb, shadow_y=1300)

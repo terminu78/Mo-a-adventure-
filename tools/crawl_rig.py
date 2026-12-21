@@ -20,22 +20,19 @@ BOX = {"head": (55, 100, 225, 310), "hairF": (272, 100, 475, 305), "hairB": (512
 # o braço/perna do outro lado são as mesmas peças, mais escuras (profundidade).
 T_ANG = -62
 HIP_REL = 62   # pelve fica na pose da folha
-LEG_REL = 0    # perna volta à vertical (coxa para baixo, canela no chão)
+LEG_REL = 62   # tronco inclinado -62: a perna volta à vertical (coxa para baixo, joelho no chão)
 LAYOUT = [
     dict(name="torso_ref", part="torso", anchor=(75, 700), target=(400, 300), ang=T_ANG, hide=True),
     dict(name="head_ref", part="head", anchor=(127, 292), parent="torso_ref", at=(196, 514), ang=-T_ANG, hide=True),
     dict(name="hairB", part="hairB", anchor=(720, 88), parent="head_ref", at=(140, 135), off=(0, 0), ang=0,
          rig_parent="head", sway=True, grid=(6, 8)),
-    dict(name="armB", part="armR", anchor=(648, 540), parent="torso_ref", at=(140, 578), off=(10, -4), ang=-T_ANG - 12, dark=0.72,
-         cut=[(628, 522), (664, 522), (664, 558), (628, 558)]),
-    dict(name="hip_ref", part="pelvis", anchor=(770, 945), parent="torso_ref", at=(75, 700), ang=HIP_REL, hide=True),
-    dict(name="legB", part="legL", anchor=(200, 915), parent="hip_ref", at=(690, 988), off=(14, -8), ang=LEG_REL, dark=0.72,
+    dict(name="legB", part="legL", anchor=(200, 915), parent="torso_ref", at=(75, 700), off=(18, 8), ang=LEG_REL, dark=0.72,
          cut=[(236, 896), (270, 896), (270, 932), (236, 932)]),
-    dict(name="hip", part="pelvis", anchor=(770, 945), parent="torso_ref", at=(75, 700), off=(0, 0), ang=HIP_REL, grid=(6, 6),
-         bump=dict(key="glute_l", c=(700, 975), r=(70, 60))),
     dict(name="torso", part="torso", anchor=(75, 700), target=(400, 300), ang=T_ANG, grid=(6, 6),
          bump=dict(key="chest", c=(225, 620), r=(60, 55))),
-    dict(name="legF", part="legL", anchor=(200, 915), parent="hip", at=(690, 988), ang=LEG_REL, cut=[(236, 896), (270, 896), (270, 932), (236, 932)]),
+    dict(name="legF", part="legL", anchor=(200, 915), parent="torso", at=(75, 700), ang=LEG_REL, grid=(6, 6),
+         cut=[(236, 896), (270, 896), (270, 932), (236, 932)],
+         bump=dict(key="glute_l", c=(150, 935), r=(85, 65))),
     dict(name="armF", part="armR", anchor=(648, 540), parent="torso", at=(140, 578), ang=-T_ANG - 12, cut=[(628, 522), (664, 522), (664, 558), (628, 558)]),
     dict(name="head", part="head", anchor=(127, 292), parent="torso", at=(196, 514), ang=-T_ANG - 5, grid=(3, 3)),
     dict(name="hairF", part="hairF", anchor=(375, 138), parent="head", at=(145, 142)),
