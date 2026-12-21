@@ -16,7 +16,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
-BG = np.array([31, 46, 89])  # azul do fundo da arte
+BG = np.array([31, 46, 89])
+HAIR_POLY = [(440, 140), (690, 140), (690, 720), (440, 720)]  # área do cabelo de trás
 SCALE = 4                    # 1600px -> 400 unidades no jogo (visual pixelado)
 FILL_BAND = 40               # px de "pele/cabelo" inventados atrás das partes recortadas
 
@@ -24,8 +25,8 @@ FILL_BAND = 40               # px de "pele/cabelo" inventados atrás das partes 
 # pivot = ponto de ancoragem; feather = borda suave (camadas de física sobrepostas)
 # cut = sai do corpo-base (a área por trás é preenchida automaticamente)
 PARTS = [
-    dict(name="hair_back", pivot=(700, 330), cut=True, minus=("head", "arm_l"),
-         poly=[(440, 140), (690, 140), (690, 720), (440, 720)]),
+    dict(name="hair_back", pivot=(700, 330), cut=True, minus=("head",), under=("arm_l",),
+         poly=HAIR_POLY),
     dict(name="arm_r", pivot=(1025, 585), cut=True,
          poly=[(1005, 555), (1065, 555), (1085, 640), (1150, 690), (1268, 745),
                (1268, 870), (1130, 870), (1085, 790), (1005, 725), (995, 620)]),
@@ -167,10 +168,17 @@ def main(front, blink, sleep, out):
         if p.get("base"):
             continue
         a = poly_mask(sil.shape, p["poly"], p.get("feather", 0)) * sil
-        if p.get("no_hair"):  # tira os fios de cabelo que caíram dentro do polígono do braço
+        if p.get("no_hair"):  # tira do braço só os fios de cabelo (roxo escuro) da área do cabelo
             lum = rgb.sum(2)
-            a = a * ~((lum > 60) & (lum < 240) & (rgb[..., 2] > rgb[..., 1]))
-            a = ndimage.binary_opening(a > 0.5, iterations=1).astype(float)
+            hair_area = poly_mask(sil.shape, HAIR_POLY) > 0.5
+            hairpx = hair_area & (lum > 60) & (lum < 230) & (rgb[..., 0] < 110)
+            hairpx = ndimage.binary_opening(hairpx, iterations=2)  # ignora pixels soltos de sombra
+            core = ndimage.binary_dilation((lum >= 300) & (a > 0.5), iterations=4)  # contornos internos do braço ficam
+            hairpx &= ~core
+            a = a * ~hairpx
+            lab, n = ndimage.label(a > 0.5)  # só o braço (maior pedaço); fios soltos vão p/ o cabelo
+            if n > 1:
+                a = a * (lab == np.argmax(ndimage.sum(a > 0.5, lab, range(1, n + 1))) + 1)
         for other in p.get("minus", ()):
             a = a * (alphas[other] <= 0.5)
         alphas[p["name"]] = a
@@ -185,10 +193,17 @@ def main(front, blink, sleep, out):
     body_rgb = fill_hidden(rgb, keep, band)
     alphas["body"] = (keep | band).astype(float)
 
+    srcs = {"body": body_rgb}
+    for p in PARTS:
+        for other in p.get("under", ()):  # pinta a área escondida pela peça da frente
+            a = alphas[p["name"]]
+            hidden = (a > 0.5) & (alphas[other] > 0.5)
+            visible = (a > 0.5) & ~hidden
+            srcs[p["name"]] = fill_hidden(rgb, visible, hidden)
     full, small, rig_parts = {}, {}, []
     for z, p in enumerate(PARTS):
         name = p["name"]
-        src = body_rgb if name == "body" else rgb
+        src = srcs.get(name, rgb)
         img, x0, y0 = crop_rgba(src, alphas[name])
         img.save(out / "parts" / f"{name}.png", optimize=True)
         full[name] = (img, x0, y0)
