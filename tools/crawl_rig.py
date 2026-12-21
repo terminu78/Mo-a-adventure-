@@ -69,6 +69,13 @@ def build(scale, layout=None, sheet=None, box=None, prefix="c_", bright=False):
             img = img.copy(); msk = Image.new("L", img.size, 0)
             ImageDraw.Draw(msk).polygon([(x - bx, y - by) for x, y in e["cut"]], fill=255)
             a = np.asarray(img).copy(); a[np.asarray(msk) > 0, 3] = 0; img = Image.fromarray(a)
+        if e.get("fill"):  # tapa um pedaço (ex.: soquete) com a cor vizinha, sem abrir buraco
+            from PIL import ImageDraw
+            msk = Image.new("L", img.size, 0)
+            ImageDraw.Draw(msk).polygon([(x - bx, y - by) for x, y in e["fill"]], fill=255)
+            a = np.asarray(img).copy(); hole = (np.asarray(msk) > 0) & (a[..., 3] > 0)
+            _, (iy, ix) = ndimage.distance_transform_edt(hole | (a[..., 3] == 0), return_indices=True)
+            a[hole] = a[iy[hole], ix[hole]]; img = Image.fromarray(a)
         flip = e.get("flip", False)
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
