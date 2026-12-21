@@ -21,17 +21,21 @@
     </div>
   </header>
   <main id="stage" class="room">
+    <canvas id="bg"></canvas>
     <canvas id="gl" width="256" height="400"></canvas>
     <canvas id="fx"></canvas>
     <div id="bubble" hidden></div>
     <div id="toast" hidden></div>
+    <div id="gamehud" hidden><span id="gscore">0</span><span id="glives"></span><button id="gquit" aria-label="Sair do jogo">✖</button></div>
+    <div id="panel" hidden></div>
   </main>
   <div id="tray" hidden></div>
   <nav id="actions">
     <button data-act="feed"><span>🍙</span>Comer</button>
     <button data-act="bath"><span>🛁</span>Banho</button>
     <button data-act="sleep"><span>🌙</span>Dormir</button>
-    <button data-act="adventure"><span>🗺️</span>Aventura</button>
+    <button data-act="turn"><span>🔄</span>Virar</button>
+    <button data-act="games"><span>🎮</span>Jogos</button>
   </nav>
 </div>
 <div id="gate" hidden>

@@ -66,6 +66,46 @@ ANCHORS = {"mouth": (850, 382), "feet": (800, 1490), "head_top": (810, 90)}
 CHEEKS = [((785, 358), (22, 9)), ((913, 366), (12, 8))]  # centro, raios
 
 
+# Vistas extras: desenhos inteiros (coerentes), animados por deformação de malha.
+# Coordenadas em "unidades /4" (imagem 1600px dividida por 4), medidas na prévia com grade.
+VIEWS = {
+    "back": dict(src="art/source/costas.png", grid=(10, 18), head=(200, 30), warps=[
+        dict(key="glute_l", cx=178, cy=212, rx=26, ry=24),
+        dict(key="glute_r", cx=209, cy=212, rx=28, ry=26),
+        dict(key="thigh_l", cx=172, cy=258, rx=22, ry=30),
+        dict(key="thigh_r", cx=212, cy=258, rx=22, ry=30),
+        dict(key="hair", cx=180, cy=150, rx=52, ry=45, axis="x"),
+    ], zones=dict(head=(165, 18, 240, 75))),
+    "back_hit": dict(src="art/source/costas_dano.png", grid=(2, 2), head=(200, 60)),
+    "fallen": dict(src="art/source/caida.png", grid=(2, 2), fit_w=240, head=(70, 150)),
+    "celebrate": dict(src="art/source/pulando.webp", grid=(2, 2), head=(200, 40), blue_bg=True),
+}
+
+
+def build_views(small):
+    """Recorta cada vista e devolve {nome: (info)} para montar o rig depois do atlas."""
+    info = {}
+    for name, v in VIEWS.items():
+        im = Image.open(v["src"]).convert("RGBA")
+        if v.get("blue_bg"):
+            rgb = np.asarray(im.convert("RGB")).astype(int)
+            sil = silhouette(rgb, shadow_y=1300)
+            im = Image.fromarray(np.dstack([rgb, sil * 255]).astype(np.uint8))
+        x0, y0, x1, y1 = im.getbbox()
+        crop = im.crop((x0, y0, x1, y1))
+        if v.get("fit_w"):
+            k = v["fit_w"] / crop.width
+            w, h = v["fit_w"], round(crop.height * k)
+        else:
+            k = 1 / SCALE
+            w, h = round(crop.width * k), round(crop.height * k)
+        sm = crop.resize((w, h), Image.BOX)
+        a = np.asarray(sm).copy(); a[..., 3] = np.where(a[..., 3] >= 128, 255, 0)
+        small["v_" + name] = Image.fromarray(a)
+        info[name] = dict(v=v, x0=x0 / SCALE, y0=y0 / SCALE, k=k * SCALE, w=w, h=h)
+    return info
+
+
 def make_blush():
     """Duas manchas rosadas com borda pontilhada (dither), na escala do jogo."""
     xs = [c[0] - r[0] for c, r in CHEEKS] + [c[0] + r[0] for c, r in CHEEKS]
@@ -225,6 +265,8 @@ def main(front, blink, sleep, out):
     a[:, :, 3] = np.where(a[:, :, 3] >= 128, 255, 0)
     small["sleep"] = Image.fromarray(a)
 
+    view_info = build_views(small)
+
     # Rubor e sombra: desenhados em pixel art direto na escala do jogo
     small["blush"], blush_xy = make_blush()
 
@@ -252,7 +294,32 @@ def main(front, blink, sleep, out):
     sprites = {k: dict(u=pos[k][0], v=pos[k][1], w=small[k].width, h=small[k].height)
                for k in ("head_blink", "sleep", "blush")}
     sprites["blush"].update(x=round(blush_xy[0] - ox, 2), y=round(blush_xy[1] - oy, 2))
-    rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites,
+    feet = world[1] - MARGIN
+    views = {}
+    for name, vi in view_info.items():
+        v, w, h = vi["v"], vi["w"], vi["h"]
+        if v.get("fit_w"):  # deitada: centralizada e apoiada no chão
+            x, y = (world[0] - w) / 2, feet - h
+        else:               # em pé: mesma escala/posição da arte de frente
+            x, y = vi["x0"] - ox, vi["y0"] - oy
+        x, y = round(x), round(y)
+        conv = lambda px, py: (round(x + (px - vi["x0"]) * vi["k"], 2), round(y + (py - vi["y0"]) * vi["k"], 2))
+        warps = []
+        for wp in v.get("warps", []):
+            cx, cy = conv(wp["cx"], wp["cy"])
+            d = dict(key=wp["key"], cx=cx, cy=cy, rx=wp["rx"] * vi["k"], ry=wp["ry"] * vi["k"])
+            if wp.get("axis"): d["axis"] = wp["axis"]
+            warps.append(d)
+        zones = {}
+        for zn, (a, b, c, d2) in v.get("zones", {}).items():
+            p0, p1 = conv(a, b), conv(c, d2)
+            zones[zn] = [p0[0], p0[1], p1[0], p1[1]]
+        n = "v_" + name
+        views[name] = dict(parts=[dict(name=name, z=0, parent=None, x=x, y=y, w=w, h=h, u=pos[n][0], v=pos[n][1],
+                                       grid=v["grid"], warps=warps, pivot=[x + w / 2, y + h])],
+                           head=list(conv(*v["head"])) if not v.get("fit_w") else [round(x + v["head"][0], 2), round(y + v["head"][1] * 0 + h * 0.35, 2)],
+                           zones=zones)
+    rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites, views=views,
                anchors=dict(mouth=[ANCHORS["mouth"][0] / SCALE - ox, ANCHORS["mouth"][1] / SCALE - oy]))
     (out / "rig.json").write_text(json.dumps(rig, indent=1))
     print("atlas", atlas.size, "world", world)

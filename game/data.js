@@ -20,6 +20,9 @@ window.MOA_DATA = Object.freeze({
   // A partir deste nível ela fica tímida (e não brava) com toques no corpo
   shyLevel: 3,
 
+  // Minigames: custo por partida, energia mínima e teto de afeição ganha
+  games: { energyCost: 12, hungerCost: 6, minEnergy: 15, maxXp: 40 },
+
   lines: {
     hello: ['Oi! Senti sua falta.', 'Você voltou!', 'Pronto pra outra aventura?'],
     pat: ['Hehe~ gosto disso.', 'Continua...', 'Que carinho bom!', 'Hmm~'],
@@ -39,7 +42,21 @@ window.MOA_DATA = Object.freeze({
     hungry: ['Tô com fome...', 'Meu estômago tá roncando.'],
     dirty: ['Preciso de um banho...'],
     tired: ['Tô com sono...'],
-    adventure: ['A aventura chega na próxima versão!'],
+    back: ['Ei, o que tem nas minhas costas?', 'Tá olhando o quê, hein?', 'Hm? Que foi?'],
+    backShy: ['N-não fica olhando assim...', 'Hmph... só porque é você.', 'Que ousadia!'],
+    backAnnoyed: ['Ei! Por trás não vale!', 'Mão boba, é?!', 'Olha onde põe a mão!'],
+    turnBack: ['Assim? Tá bom...', 'Gostou da vista?'],
+    turnFront: ['Pronto, voltei!', 'Melhor de frente, né?'],
+    faint: ['Tô... tonta...', 'Sem... energia...'],
+    helping: ['Mais um pouco...', 'Me ajuda a levantar...'],
+    helped: ['Ufa, obrigada!', 'Você me salvou!'],
+    cheer: ['Isso aí!', 'Somos uma ótima dupla!', 'Uhuul!'],
+    runStart: ['Vamos correr! Desliza pros lados e pra cima pra pular!'],
+    runHit: ['Ai!', 'Ouch!', 'Essa doeu!'],
+    gameOver: ['Ai ai... caí...'],
+    gameOverTalk: ['Na próxima a gente vai melhor!', 'Foi divertido mesmo assim!'],
+    starStart: ['Pega as estrelas pra mim! Cuidado com as bombas!'],
+    tooTired: ['Tô cansada demais pra brincar...', 'Preciso descansar antes.'],
     levelUp: ['Acho que tô gostando de você...', 'A gente tá ficando mais próximos!'],
   },
 });
