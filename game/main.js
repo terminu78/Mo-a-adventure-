@@ -149,14 +149,14 @@
   }
   // Ajuste fino da física aqui (rigidez, amortecimento, deslocamento máximo em pixels)
   const SP = {
-    chest: new Spring(170, 6, 7),
+    chest: new Spring(170, 6, 5),
     hips: new Spring(190, 8, 5),
     thigh_l: new Spring(210, 9, 4),
     thigh_r: new Spring(210, 9, 4),
-    hair: new Spring(45, 4, 10),
-    head: new Spring(60, 9, 0.35),   // ângulo (rad) em x
-    armL: new Spring(50, 6, 0.6),
-    armR: new Spring(50, 6, 0.6),
+    hair: new Spring(45, 4, 6),
+    head: new Spring(60, 9, 0.1),   // ângulo (rad) em x
+    armL: new Spring(50, 6, 0.12),
+    armR: new Spring(50, 6, 0.12),
     body: new Spring(140, 9, 14),    // agachar/pular (y)
   };
   const INERTIA = { chest: 1.0, hips: 0.8, thigh_l: 0.6, thigh_r: 0.6 };
@@ -248,9 +248,10 @@
       switch (p.name) {
         case 'pelvis': L = local(px, py, 0, 1, 1, 0, breath * 0.2); break;
         case 'torso': L = local(px, py, R.sway * 0.03 + Math.sin(R.t * 0.7) * 0.012, 1, 1 + breath * 0.012, 0, 0); break;
-        case 'head': L = local(px, py, SP.head.x + Math.sin(R.t * 0.9 + 1) * 0.02, 1, 1, 0, -R.chew); break;
-        case 'arm_l': L = local(px, py, SP.armL.x + Math.sin(R.t * 1.1) * 0.03, 1, 1, 0, 0); break;
-        case 'arm_r': L = local(px, py, SP.armR.x - Math.sin(R.t * 1.1 + 0.5) * 0.03, 1, 1, 0, 0); break;
+        case 'chest': L = local(px, py, 0, 1 + breath * 0.008, 1 + breath * 0.012, 0, -breath * 0.5); break; // respiração
+        case 'head': L = local(px, py, SP.head.x + Math.sin(R.t * 0.9 + 1) * 0.012 + R.sway * 0.01, 1, 1, 0, -R.chew * 0.6); break;
+        case 'arm_l': L = local(px, py, SP.armL.x + Math.sin(R.t * 1.1) * 0.015, 1, 1, 0, 0); break;
+        case 'arm_r': L = local(px, py, SP.armR.x - Math.sin(R.t * 1.1 + 0.5) * 0.015, 1, 1, 0, 0); break;
         default: L = mat(1, 0, 0, 1, 0, 0);
       }
       const parent = p.parent ? byName[p.parent].M : root;
@@ -418,6 +419,10 @@
     const p = hit.part, n = p.name;
     if (n === 'head' || n === 'hair_front' || n === 'hair_back') return 'head';
     if (n === 'arm_l' || n === 'arm_r') return n;
+    if (n === 'chest' || n === 'thigh_l' || n === 'thigh_r') return n;
+    if (n === 'body') { // corpo-base: acima do quadril = barriga; abaixo = pernas
+      const t = byName.thigh_l; return t && hit.ly < t.y + 6 ? 'belly' : 'leg';
+    }
     const w = p.warps[0];
     if (n === 'torso') { const dx = (hit.lx - w.cx) / w.rx, dy = (hit.ly - w.cy) / w.ry; return dx * dx + dy * dy < 1 ? 'chest' : 'belly'; }
     if (n === 'pelvis') return 'hips';
@@ -474,11 +479,11 @@
   function tap(zone, wx) {
     const head = byName.head;
     if (zone === 'head') {
-      R.headTarget = wx < head.pivot[0] ? 0.12 : -0.12; R.headHold = 1.2;
+      R.headTarget = wx < head.pivot[0] ? 0.07 : -0.07; R.headHold = 1.2;
       R.happyEyes = 0.6; R.blush = Math.min(1, R.blush + 0.2);
       mood(1); addXp(2); say('pat'); burst('heart', 2); bounce(-2);
     } else if (zone === 'arm_l' || zone === 'arm_r') {
-      (zone === 'arm_l' ? SP.armL : SP.armR).kick(zone === 'arm_l' ? 3 : -3, 0);
+      (zone === 'arm_l' ? SP.armL : SP.armR).kick(zone === 'arm_l' ? 1.2 : -1.2, 0);
       say('wave'); addXp(1); bounce(-3);
     } else if (zone === 'belly') {
       say('tickle'); bounce(-4); R.happyEyes = 0.8; mood(1);
@@ -493,7 +498,7 @@
   function bodyTouch(zone) {
     R.spam += 1;
     R.blush = Math.min(1, R.blush + 0.35);
-    const away = byName.head.pivot[0] < 115 ? -0.15 : 0.15;
+    const away = 0.08;
     if (R.spam > 5) {
       say('spam', true); mood(-5); burst('anger', 1); R.headTarget = away; R.headHold = 2; bounce(4);
     } else if (S.level >= D.shyLevel) {

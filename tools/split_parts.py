@@ -37,7 +37,7 @@ PARTS = [
     dict(name="chest", pivot=(890, 470), feather=8,
          poly=[(718, 462), (780, 445), (1000, 448), (1062, 498), (1062, 602),
                (990, 622), (900, 616), (800, 612), (718, 572)]),
-    dict(name="arm_l", pivot=(680, 470), cut=True,
+    dict(name="arm_l", pivot=(680, 470), cut=True, no_hair=True,
          poly=[(608, 418), (700, 408), (748, 470), (742, 540), (640, 642),
                (530, 745), (500, 775), (490, 880), (320, 880), (320, 745),
                (420, 670), (500, 585), (580, 505)]),
@@ -48,6 +48,18 @@ PARTS = [
 
 
 SLEEP_WIDTH = 240
+MARGIN = 12
+# Como cada camada se comporta no motor
+ENGINE = {
+    "hair_back": dict(parent="head", grid=(4, 8), sway=True),
+    "arm_r": dict(parent="body", grid=(4, 4)),
+    "body": dict(grid=(2, 2)),
+    "thigh_l": dict(parent="body", grid=(6, 8), bump="thigh_l", cy=.45),
+    "thigh_r": dict(parent="body", grid=(6, 8), bump="thigh_r", cy=.45),
+    "chest": dict(parent="body", grid=(8, 6), bump="chest", cy=.55),
+    "arm_l": dict(parent="body", grid=(4, 4)),
+    "head": dict(parent="body", grid=(2, 2)),
+}
 # Pontos de referência (coordenadas da imagem original)
 ANCHORS = {"mouth": (850, 382), "feet": (800, 1490), "head_top": (810, 90)}
 CHEEKS = [((785, 358), (22, 9)), ((913, 366), (12, 8))]  # centro, raios
@@ -155,6 +167,10 @@ def main(front, blink, sleep, out):
         if p.get("base"):
             continue
         a = poly_mask(sil.shape, p["poly"], p.get("feather", 0)) * sil
+        if p.get("no_hair"):  # tira os fios de cabelo que caíram dentro do polígono do braço
+            lum = rgb.sum(2)
+            a = a * ~((lum > 60) & (lum < 240) & (rgb[..., 2] > rgb[..., 1]))
+            a = ndimage.binary_opening(a > 0.5, iterations=1).astype(float)
         for other in p.get("minus", ()):
             a = a * (alphas[other] <= 0.5)
         alphas[p["name"]] = a
@@ -165,6 +181,7 @@ def main(front, blink, sleep, out):
     # para que não apareça buraco quando a cabeça/braços se movem.
     keep = sil & ~cut_all
     band = ndimage.binary_dilation(keep, iterations=FILL_BAND) & cut_all
+    band &= ~(alphas["hair_back"] > 0.5)  # atrás do cabelo não precisa preencher (é fundo)
     body_rgb = fill_hidden(rgb, keep, band)
     alphas["body"] = (keep | band).astype(float)
 
@@ -195,23 +212,35 @@ def main(front, blink, sleep, out):
 
     # Rubor e sombra: desenhados em pixel art direto na escala do jogo
     small["blush"], blush_xy = make_blush()
-    small["shadow"] = make_shadow(70, 9)
 
     atlas, pos = pack(small)
     atlas.save(out / "atlas.png", optimize=True)
-    rig = {"scale": SCALE, "world": [1600 / SCALE, 1600 / SCALE], "atlas": [atlas.width, atlas.height],
-           "parts": [], "sprites": {}}
+
+    # Formato do motor (game/main.js): coordenadas do mundo com margem, pai, malha e física
+    sx = [rp["x"] for rp in rig_parts]; sy = [rp["y"] for rp in rig_parts]
+    ox, oy = round(min(sx)) - MARGIN, round(min(sy)) - MARGIN
+    parts, maxx, maxy = [], 0, 0
     for rp in rig_parts:
-        im = small[rp["name"]]
-        rp.update(u=pos[rp["name"]][0], v=pos[rp["name"]][1], w=im.width, h=im.height)
-        rig["parts"].append(rp)
-    for name in ("head_blink", "sleep", "blush", "shadow"):
-        im = small[name]
-        rig["sprites"][name] = dict(u=pos[name][0], v=pos[name][1], w=im.width, h=im.height)
-    rig["sprites"]["blush"].update(x=blush_xy[0], y=blush_xy[1])
-    rig["anchors"] = {k: [v[0] / SCALE, v[1] / SCALE] for k, v in ANCHORS.items()}
+        n = rp["name"]; im = small[n]; cfg = ENGINE[n]
+        x, y = round(rp["x"] - ox), round(rp["y"] - oy)
+        maxx, maxy = max(maxx, x + im.width), max(maxy, y + im.height)
+        warps = []
+        if cfg.get("bump"):  # região inteira balança; borda (suavizada) fica presa
+            warps.append(dict(key=cfg["bump"], cx=x + im.width / 2, cy=y + im.height * cfg.get("cy", .5),
+                              rx=im.width / 2, ry=im.height / 2))
+        if cfg.get("sway"):
+            warps.append(dict(key="hair", kind="sway"))
+        parts.append(dict(name=n, z=rp["z"], parent=cfg.get("parent"), x=x, y=y, w=im.width, h=im.height,
+                          u=pos[n][0], v=pos[n][1], grid=cfg["grid"], warps=warps,
+                          pivot=[round(x + rp["pivot"][0], 2), round(y + rp["pivot"][1], 2)]))
+    world = [maxx + MARGIN, maxy + MARGIN]
+    sprites = {k: dict(u=pos[k][0], v=pos[k][1], w=small[k].width, h=small[k].height)
+               for k in ("head_blink", "sleep", "blush")}
+    sprites["blush"].update(x=round(blush_xy[0] - ox, 2), y=round(blush_xy[1] - oy, 2))
+    rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites,
+               anchors=dict(mouth=[ANCHORS["mouth"][0] / SCALE - ox, ANCHORS["mouth"][1] / SCALE - oy]))
     (out / "rig.json").write_text(json.dumps(rig, indent=1))
-    print("atlas", atlas.size, "->", out / "atlas.png")
+    print("atlas", atlas.size, "world", world)
 
 
 if __name__ == "__main__":
