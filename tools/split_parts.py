@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 BG = np.array([31, 46, 89])
-HAIR_POLY = [(440, 140), (690, 140), (690, 720), (440, 720)]  # área do cabelo de trás
+HAIR_POLY = [(430, 120), (760, 120), (760, 770), (430, 770)]  # área onde procurar o cabelo de trás
 SCALE = 4                    # 1600px -> 400 unidades no jogo (visual pixelado)
 FILL_BAND = 40               # px de "pele/cabelo" inventados atrás das partes recortadas
 
@@ -181,7 +181,9 @@ def silhouette(rgb, shadow_y=1400):
     d = np.abs(rgb - BG).sum(2)
     lum = rgb.sum(2)
     ys = np.arange(rgb.shape[0])[:, None]
-    m = (d > 40) & ~((ys > shadow_y) & (lum < 140))  # remove a sombra no chão
+    shadow = (ys > shadow_y) & (lum < 140)
+    near = ndimage.binary_dilation(lum > 250, iterations=8)  # contorno escuro do tênis fica (só a sombra sai)
+    m = (d > 40) & ~(shadow & ~near)  # remove a sombra no chão
     m = ndimage.binary_opening(m, iterations=1)
     lab, n = ndimage.label(m)
     sizes = ndimage.sum(m, lab, range(1, n + 1))
@@ -247,12 +249,34 @@ def main(front, blink, sleep, out):
     rgb_blink = np.asarray(Image.open(blink).convert("RGB")).astype(int)
     sil = silhouette(rgb)
 
+    # Cabelo de trás pela COR (roxo-escuro), não por retângulo: evita levar pedaços do corpo/braço
+    R = rgb[..., 0]
+    head_m = poly_mask(sil.shape, next(p for p in PARTS if p["name"] == "head")["poly"]) > 0.5
+    hair = (poly_mask(sil.shape, HAIR_POLY) > 0.5) & sil & ~head_m & (R < 110)
+    hair = ndimage.binary_opening(hair, iterations=2)
+    lab, n = ndimage.label(hair)
+    sz = ndimage.sum(hair, lab, range(1, n + 1))
+    hair = np.isin(lab, 1 + np.where(sz > 3000)[0])
+    hair = ndimage.binary_closing(hair, iterations=3) & sil
+    suit = ndimage.binary_dilation(sil & (R >= 110), iterations=4)  # contornos do braço/corpo ficam com eles
+    hair &= ~suit
+    hair = ndimage.binary_fill_holes(hair) & sil & ~ndimage.binary_dilation(sil & (R >= 110), iterations=1)
+    hair = ndimage.binary_opening(hair, iterations=3)  # tira fiapos finos (linha solta perto da cabeça)
+    HAIR_MASK = hair
+
     alphas, cut_all = {}, np.zeros_like(sil)
     for p in sorted(PARTS, key=lambda p: bool(p.get("minus"))):  # "minus" por último
         if p.get("base"):
             continue
         a = poly_mask(sil.shape, p["poly"], p.get("feather", 0)) * sil
-        if p.get("no_hair"):  # tira do braço só os fios de cabelo (roxo escuro) da área do cabelo
+        if p["name"] == "hair_back":
+            a = HAIR_MASK.astype(float)
+        if p.get("no_hair"):  # braço sem os fios de cabelo
+            a = a * ~HAIR_MASK
+            lab, n = ndimage.label(a > 0.5)
+            if n > 1:
+                a = a * (lab == np.argmax(ndimage.sum(a > 0.5, lab, range(1, n + 1))) + 1)
+        if False:  # tira do braço só os fios de cabelo (roxo escuro) da área do cabelo
             lum = rgb.sum(2)
             hair_area = poly_mask(sil.shape, HAIR_POLY) > 0.5
             hairpx = hair_area & (lum > 60) & (lum < 230) & (rgb[..., 0] < 110)
@@ -272,18 +296,39 @@ def main(front, blink, sleep, out):
     # Corpo-base: tira as partes móveis e inventa uma faixa por trás delas,
     # para que não apareça buraco quando a cabeça/braços se movem.
     keep = sil & ~cut_all
-    band = ndimage.binary_dilation(keep, iterations=FILL_BAND) & cut_all
+    # faixa por parte: atrás do braço esquerdo quase nada (ali atrás é cabelo/fundo, senão vira
+    # um "braço fantasma"); atrás da cabeça só o pescoço; atrás do braço direito, o lado do peito.
+    BAND = {"arm_l": 0, "arm_r": FILL_BAND, "head": FILL_BAND}
+    ys = np.arange(sil.shape[0])[:, None]
+    band = np.zeros_like(sil)
+    for n, w in BAND.items():
+        if w <= 0:  # (iterations=0 no scipy = repetir até encher tudo)
+            continue
+        part = alphas[n] > 0.5
+        if n == "head":
+            part &= ys > 360
+        band |= ndimage.binary_dilation(keep, iterations=w) & part
     band &= ~(alphas["hair_back"] > 0.5)  # atrás do cabelo não precisa preencher (é fundo)
-    body_rgb = fill_hidden(rgb, keep, band)
+    lum_all = rgb.sum(2)
+    body_rgb = fill_hidden(rgb, keep & (lum_all > 250), band)  # copia o tecido roxo (não contorno preto)
     alphas["body"] = (keep | band).astype(float)
 
     srcs = {"body": body_rgb}
     for p in PARTS:
         for other in p.get("under", ()):  # pinta a área escondida pela peça da frente
-            a = alphas[p["name"]]
-            hidden = (a > 0.5) & (alphas[other] > 0.5)
-            visible = (a > 0.5) & ~hidden
-            srcs[p["name"]] = fill_hidden(rgb, visible, hidden)
+            a = alphas[p["name"]] > 0.5
+            # só onde o cabelo "abraça" o braço (atrás do ombro), nunca no antebraço/mão
+            # atrás do braço = dentro do contorno (fecho convexo) da massa de cabelo
+            from scipy.spatial import ConvexHull
+            yy, xx = np.nonzero(a[::4, ::4]); pts = np.c_[xx * 4, yy * 4]
+            hull = poly_mask(a.shape, [tuple(map(float, pts[i])) for i in ConvexHull(pts).vertices]) > 0.5
+            hidden = (alphas[other] > 0.5) & hull & ~a
+            # borda de segurança: o cabelo (atrás) passa 6px por baixo do braço/corpo, senão a redução
+            # para pixel art abre frestas transparentes entre as camadas
+            hidden |= ndimage.binary_dilation(a, iterations=6) & sil & ~a
+            alphas[p["name"]] = (a | hidden).astype(float)
+            dark = a & (rgb.sum(2) < 170) & ~ndimage.binary_dilation(alphas[other] > 0.5, iterations=10)
+            srcs[p["name"]] = fill_hidden(rgb, dark, hidden)  # copia só fios escuros, longe do braço
     full, small, rig_parts = {}, {}, []
     for z, p in enumerate(PARTS):
         name = p["name"]

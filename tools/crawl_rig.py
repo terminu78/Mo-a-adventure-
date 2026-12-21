@@ -9,29 +9,36 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-SHEET = "art/source/rastejar_partes.png"
+SHEET = "art/source/de_quatro_partes.png"
 # Caixas das peças na folha (x0, y0, x1, y1), sem os títulos
-BOX = {"head": (35, 92, 225, 320), "hairF": (245, 92, 470, 320), "hairB": (495, 92, 845, 360),
-       "torso": (20, 458, 330, 725), "armF": (352, 458, 585, 720), "armB": (612, 458, 845, 720),
-       "legU": (18, 838, 265, 1120), "hip": (592, 838, 845, 1045)}
+BOX = {"head": (55, 100, 225, 310), "hairF": (272, 100, 475, 305), "hairB": (512, 52, 838, 408),
+       "torso": (40, 487, 305, 760), "armL": (357, 487, 562, 767), "armR": (620, 487, 823, 767),
+       "legL": (25, 862, 298, 1125), "legR": (318, 862, 590, 1125), "pelvis": (617, 862, 838, 1058)}
 
 # Ordem = camadas (de trás para frente). anchor/at em coordenadas da folha; ang em graus (anti-horário).
-# hide: só serve de referência (o tronco precisa existir antes do cabelo de trás).
-LAYOUT = [  # ângulos totais: tronco -40°, quadril -30°, pernas -30°, braços -20°/-25°, cabeça -20°
-    dict(name="torso_ref", part="torso", anchor=(68, 662), target=(300, 250), ang=-40, hide=True),
-    dict(name="hairB", part="hairB", anchor=(770, 118), parent="torso_ref", at=(228, 492), off=(-10, -120), ang=27,
-         rig_parent="head", sway=True, grid=(6, 6)),
-    dict(name="armB", part="armB", anchor=(690, 512), parent="torso_ref", at=(160, 527), off=(15, -5), ang=15, dark=0.72),
-    dict(name="legB", part="legU", anchor=(110, 885), parent="torso_ref", at=(68, 662), off=(0, 40), ang=10, dark=0.72),
-    dict(name="torso", part="torso", anchor=(68, 662), target=(300, 250), ang=-40, grid=(6, 4),
-         bump=dict(key="chest", c=(255, 600), r=(60, 50))),
-    dict(name="legF", part="legU", anchor=(110, 885), parent="torso", at=(68, 662), off=(-20, 50), ang=10),
-    # quadril: tira o "toco" da coxa que apontaria para trás nesta pose
-    dict(name="hip", part="hip", anchor=(815, 895), parent="torso", at=(68, 662), off=(35, 20), ang=10, grid=(6, 6),
-         cut=[(600, 965), (700, 1000), (730, 1045), (600, 1045)], bump=dict(key="glute_l", c=(705, 945), r=(95, 80))),
-    dict(name="armF", part="armF", anchor=(392, 500), parent="torso", at=(160, 527), ang=20),
-    dict(name="head", part="head", flip=True, anchor=(102, 292), parent="torso", at=(228, 492), ang=20, grid=(3, 3)),
-    dict(name="hairF", part="hairF", flip=True, anchor=(360, 125), parent="head", at=(128, 130)),
+# Ela olha para a direita: braço "direito" (dedos para a frente) e perna "esquerda" (joelho para a frente);
+# o braço/perna do outro lado são as mesmas peças, mais escuras (profundidade).
+T_ANG = -62
+HIP_REL = 62   # pelve fica na pose da folha
+LEG_REL = 0    # perna volta à vertical (coxa para baixo, canela no chão)
+LAYOUT = [
+    dict(name="torso_ref", part="torso", anchor=(75, 700), target=(400, 300), ang=T_ANG, hide=True),
+    dict(name="head_ref", part="head", anchor=(127, 292), parent="torso_ref", at=(196, 514), ang=-T_ANG, hide=True),
+    dict(name="hairB", part="hairB", anchor=(720, 88), parent="head_ref", at=(140, 135), off=(0, 0), ang=0,
+         rig_parent="head", sway=True, grid=(6, 8)),
+    dict(name="armB", part="armR", anchor=(648, 540), parent="torso_ref", at=(140, 578), off=(10, -4), ang=-T_ANG - 12, dark=0.72,
+         cut=[(628, 522), (664, 522), (664, 558), (628, 558)]),
+    dict(name="hip_ref", part="pelvis", anchor=(770, 945), parent="torso_ref", at=(75, 700), ang=HIP_REL, hide=True),
+    dict(name="legB", part="legL", anchor=(200, 915), parent="hip_ref", at=(690, 988), off=(14, -8), ang=LEG_REL, dark=0.72,
+         cut=[(236, 896), (270, 896), (270, 932), (236, 932)]),
+    dict(name="hip", part="pelvis", anchor=(770, 945), parent="torso_ref", at=(75, 700), off=(0, 0), ang=HIP_REL, grid=(6, 6),
+         bump=dict(key="glute_l", c=(700, 975), r=(70, 60))),
+    dict(name="torso", part="torso", anchor=(75, 700), target=(400, 300), ang=T_ANG, grid=(6, 6),
+         bump=dict(key="chest", c=(225, 620), r=(60, 55))),
+    dict(name="legF", part="legL", anchor=(200, 915), parent="hip", at=(690, 988), ang=LEG_REL, cut=[(236, 896), (270, 896), (270, 932), (236, 932)]),
+    dict(name="armF", part="armR", anchor=(648, 540), parent="torso", at=(140, 578), ang=-T_ANG - 12, cut=[(628, 522), (664, 522), (664, 558), (628, 558)]),
+    dict(name="head", part="head", anchor=(127, 292), parent="torso", at=(196, 514), ang=-T_ANG - 5, grid=(3, 3)),
+    dict(name="hairF", part="hairF", anchor=(375, 138), parent="head", at=(145, 142)),
 ]
 
 
@@ -106,6 +113,5 @@ def build(scale):
             warps.append(dict(key="hair", kind="sway"))
         parent = e.get("rig_parent", e.get("parent"))
         out.append(dict(name="c_" + e["name"], img=Image.fromarray(sm), x=X * scale, y=Y * scale,
-                        pivot=(tx * scale, ty * scale), parent=("c_" + parent) if parent and parent != "torso_ref" else
-                        ("c_torso" if parent == "torso_ref" else None), grid=e.get("grid", (2, 2)), warps=warps))
+                        pivot=(tx * scale, ty * scale), parent=("c_" + parent.replace("_ref", "")) if parent else None, grid=e.get("grid", (2, 2)), warps=warps))
     return out
