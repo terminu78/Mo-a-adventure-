@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Moa Adventure</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="top"><span id="name">Nyx</span><span id="level">❤ Nv 1</span></div>
+    <div id="xp"><span></span></div>
+    <div id="bars">
+      <div class="bar" data-need="fome"><i>🍗</i><b><span></span></b></div>
+      <div class="bar" data-need="higiene"><i>🫧</i><b><span></span></b></div>
+      <div class="bar" data-need="energia"><i>⚡</i><b><span></span></b></div>
+      <div class="bar" data-need="humor"><i>😊</i><b><span></span></b></div>
+    </div>
+  </header>
+  <main id="stage" class="room">
+    <canvas id="gl" width="256" height="400"></canvas>
+    <canvas id="fx"></canvas>
+    <div id="bubble" hidden></div>
+    <div id="toast" hidden></div>
+  </main>
+  <div id="tray" hidden></div>
+  <nav id="actions">
+    <button data-act="feed"><span>🍙</span>Comer</button>
+    <button data-act="bath"><span>🛁</span>Banho</button>
+    <button data-act="sleep"><span>🌙</span>Dormir</button>
+    <button data-act="adventure"><span>🗺️</span>Aventura</button>
+  </nav>
+</div>
+<div id="gate" hidden>
+  <div>
+    <h1>Somente +18</h1>
+    <p>Este jogo contém personagens e conteúdo sensual (sem nudez) destinado apenas a maiores de 18 anos.</p>
+    <button id="gate-yes">Tenho 18 anos ou mais</button>
+    <button id="gate-no">Sair</button>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
