@@ -712,8 +712,9 @@ window.MoaPartner = (() => {
 'use strict';
 window.MoaAnim = (() => {
   const VER = 1;
-  const LIM = { fx: 40, skills: 24, chars: 12, parts: 80, imgs: 8, clips: 40, keys: 6000, ev: 300, bumps: 6, assets: 160, img: 8e6, total: 80e6, name: 40, dur: 120 };
+  const LIM = { fx: 40, skills: 24, chars: 12, parts: 80, imgs: 48, sounds: 40, aud: 7e6, clips: 40, keys: 6000, ev: 300, bumps: 6, assets: 160, img: 8e6, total: 80e6, name: 40, dur: 120 };
   const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+  const AUD_RE = /^data:audio\/(mpeg|mp3|wav|x-wav|wave|ogg|webm|mp4|aac|x-m4a);base64,[A-Za-z0-9+/]+=*$/;
   const SNDS = ['slap', 'thump', 'sigh', 'kiss', 'pop', 'moan'];
   const EASES = ['linear', 'ease', 'in', 'out', 'step'];
   const SHAPES = ['heart', 'star', 'spark', 'drop', 'circle', 'ring', 'text', 'img'];
@@ -729,7 +730,8 @@ window.MoaAnim = (() => {
   /* ===================== PROJETO ===================== */
   function newProject() {
     return { v: VER, name: 'Minha cena', w: 400, h: 600, pixel: true, bg: { color: '#2a1f4a', asset: null }, assets: {}, chars: [],
-      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], touch: { slap: null, pull: null, squeeze: null }, skills: [],
+      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], sounds: [], skills: [],
+      touch: { slap: null, pull: null, squeeze: null, sslap: 'slap', spull: null, ssqueeze: null },
       clips: [{ id: 'idle', name: 'Parado', dur: 2, loop: true, tracks: {}, ev: [] }] };
   }
   function sanitize(src) {
@@ -741,11 +743,19 @@ window.MoaAnim = (() => {
     const A = src.assets && typeof src.assets === 'object' ? src.assets : {};
     for (const id of Object.keys(A).slice(0, LIM.assets)) {
       const d = A[id] && A[id].data;
-      if (!okId(id) || typeof d !== 'string' || d.length > LIM.img || !IMG_RE.test(d)) continue;
+      if (!okId(id) || typeof d !== 'string') continue;
+      if (!(d.length <= LIM.img && IMG_RE.test(d)) && !(d.length <= LIM.aud && AUD_RE.test(d))) continue;
       total += d.length; if (total > LIM.total) throw new Error('Arquivo grande demais.');
       p.assets[id] = { data: d };
     }
-    const has = (id) => okId(id) && !!p.assets[id];
+    const has = (id) => okId(id) && !!p.assets[id] && p.assets[id].data.startsWith('data:image');
+    const hasAud = (id) => okId(id) && !!p.assets[id] && p.assets[id].data.startsWith('data:audio');
+    const sndIds = new Set();
+    for (const so of (Array.isArray(src.sounds) ? src.sounds : []).slice(0, LIM.sounds)) {
+      if (!so || !okId(so.id) || sndIds.has(so.id) || SNDS.includes(so.id) || !hasAud(so.asset)) continue;
+      sndIds.add(so.id); p.sounds.push({ id: so.id, name: str(so.name, 'Som'), asset: so.asset, vol: num(so.vol, 0, 2, 1) });
+    }
+    const sndOk = (v) => (SNDS.includes(v) || sndIds.has(v) ? v : null);
     const bg = src.bg || {};
     p.bg = { color: /^#[0-9a-fA-F]{6}$/.test(bg.color) ? bg.color : '#2a1f4a', asset: has(bg.asset) ? bg.asset : null };
     const chars = Array.isArray(src.chars) ? src.chars.slice(0, LIM.chars) : [];
@@ -785,7 +795,8 @@ window.MoaAnim = (() => {
     }
     const fxOk = (id) => (fxIds.has(id) ? id : null);
     const T0 = src.touch && typeof src.touch === 'object' ? src.touch : {};
-    p.touch = { slap: fxOk(T0.slap), pull: fxOk(T0.pull), squeeze: fxOk(T0.squeeze) };
+    p.touch = { slap: fxOk(T0.slap), pull: fxOk(T0.pull), squeeze: fxOk(T0.squeeze),
+      sslap: T0.sslap === undefined ? 'slap' : sndOk(T0.sslap), spull: sndOk(T0.spull), ssqueeze: sndOk(T0.ssqueeze) };
     const partsOf = Object.fromEntries(p.chars.map((c) => [c.id, new Set(c.parts.map((q) => q.id))]));
     const okAt = (at) => { if (typeof at !== 'string') return null; const [ci, pi] = at.split('/'); return partsOf[ci] && (pi === '_root' || partsOf[ci].has(pi)) ? ci + '/' + pi : null; };
     const clips = Array.isArray(src.clips) ? src.clips.slice(0, LIM.clips) : [];
@@ -813,7 +824,7 @@ window.MoaAnim = (() => {
       for (const e of (Array.isArray(c.ev) ? c.ev : []).slice(0, LIM.ev)) {
         if (!e || typeof e !== 'object') continue;
         const o = { t: num(e.t, 0, LIM.dur, 0) };
-        if (SNDS.includes(e.s)) o.s = e.s;
+        if (sndOk(e.s)) o.s = e.s;
         if (fxOk(e.fx)) o.fx = e.fx;
         const at = okAt(e.at); if (at) o.at = at;
         if (at && e.hit && typeof e.hit === 'object') o.hit = { b: Math.round(num(e.hit.b, 0, 5, 0)), vx: num(e.hit.vx, -5000, 5000, 0), vy: num(e.hit.vy, -5000, 5000, 0), vs: num(e.hit.vs, -50, 50, 0) };
@@ -828,7 +839,7 @@ window.MoaAnim = (() => {
       if (!k || !okId(k.id) || skIds.has(k.id)) continue;
       skIds.add(k.id);
       p.skills.push({ id: k.id, name: str(k.name, 'Habilidade'), icon: str(k.icon, '✨', 4), clip: clipIds2.has(k.clip) ? k.clip : null,
-        fx: fxOk(k.fx), s: SNDS.includes(k.s) ? k.s : null, at: okAt(k.at), push: num(k.push, 0, 5, 1), cd: num(k.cd, 0, 60, 1) });
+        fx: fxOk(k.fx), s: sndOk(k.s), at: okAt(k.at), push: num(k.push, 0, 5, 1), cd: num(k.cd, 0, 60, 1) });
     }
     return p;
   }
@@ -888,17 +899,18 @@ window.MoaAnim = (() => {
 
   /* ===================== SOM (sintetizado, sem arquivos) ===================== */
   let AC = null;
-  function sound(name, vol = 0.5) {
+  function ac() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); return AC; }
+  function b64buf(data) { const b = atob(data.slice(data.indexOf(',') + 1)), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
+  function sound(name, vol = 0.5, dest) {
     try {
-      if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
-      if (AC.state === 'suspended') AC.resume();
+      ac();
       const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
       const P = { slap: ['square', 900, 120, 0.08], thump: ['sine', 140, 50, 0.2], sigh: ['triangle', 420, 260, 0.5],
         kiss: ['sine', 1200, 1700, 0.12], pop: ['sine', 500, 900, 0.08], moan: ['triangle', 330, 240, 0.7] }[name];
       if (!P) return;
       o.type = P[0]; o.frequency.setValueAtTime(P[1], t); o.frequency.exponentialRampToValueAtTime(P[2], t + P[3]);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + P[3]);
-      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + P[3] + 0.02);
+      o.connect(g); g.connect(AC.destination); if (dest) g.connect(dest); o.start(t); o.stop(t + P[3] + 0.02);
     } catch (e) { /* sem áudio */ }
   }
 
@@ -919,7 +931,7 @@ window.MoaAnim = (() => {
 
     const P = {
       proj: null, tex: {}, alpha: {}, clip: 0, t: 0, playing: true, speed: 1, view: { s: 1, ox: 0, oy: 0 }, dpr: 1, W: 1, H: 1,
-      firm: null, rest: false, onSound: opts.onSound || ((s) => sound(s)), onEnd: null, highlight: null, ready: false,
+      firm: null, rest: false, onSound: opts.onSound || ((s) => playSound(s)), audioDest: null, mute: !!opts.mute, onEnd: null, highlight: null, ready: false,
     };
     let parts = [], verts = new Float32Array(0), order = [], solid = null, ns = 0;
 
@@ -940,7 +952,16 @@ window.MoaAnim = (() => {
       for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
       return { w, h, a };
     }
-    const loaded = {};
+    const loaded = {}, bufs = {};
+    function playSound(name) { // som pronto (sintetizado) ou som importado
+      if (!name || P.mute) return;
+      const b = bufs[name];
+      if (!b) return sound(name, 0.5, P.audioDest);
+      try {
+        const so = (P.proj.sounds || []).find((x) => x.id === name), src = ac().createBufferSource(), g = AC.createGain();
+        g.gain.value = so ? so.vol : 1; src.buffer = b; src.connect(g); g.connect(AC.destination); if (P.audioDest) g.connect(P.audioDest); src.start();
+      } catch (e) { /* sem áudio */ }
+    }
     async function load(proj) {
       P.proj = proj; P.ready = false;
       for (const id of Object.keys(proj.assets)) {
@@ -951,6 +972,11 @@ window.MoaAnim = (() => {
         if (P.tex[id]) gl.deleteTexture(P.tex[id]);
         P.tex[id] = texFrom(img); P.alpha[id] = alphaOf(img); P.alpha[id].iw = img.width; P.alpha[id].ih = img.height;
         loaded[id] = proj.assets[id].data;
+      }
+      for (const so of proj.sounds || []) {
+        const d = proj.assets[so.asset] && proj.assets[so.asset].data;
+        if (!d || bufs[so.id] && bufs[so.id].src === d) continue;
+        try { const b = await ac().decodeAudioData(b64buf(d)); b.src = d; bufs[so.id] = b; } catch (e) { /* som inválido: ignora */ }
       }
       if (!solid) { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); solid = texFrom(c); }
       rebuild(); P.ready = true;
@@ -1291,15 +1317,19 @@ window.MoaAnim = (() => {
       const s = h.e.st.bs[h.b], b = h.part.bumps[h.b], p = (0.6 + Math.random() * 0.4) * power * force;
       const vx = (-(h.lx - b.cx) / b.rx) * 220 * p, vy = (160 + 240 * p) * (h.ly < b.cy ? 1 : 0.6), vs = 3 + 3 * p;
       s.vx += vx; s.vy += vy; s.vs += vs; recHit(h.e, h.b, vx, vy, vs);
-      P.onSound('slap'); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: 'slap' });
+      const ss = P.proj.touch ? P.proj.touch.sslap : 'slap';
+      if (ss) { P.onSound(ss); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: ss }); }
       touchFx('slap', h); return true;
     }
     function pull(h, dx, dy) {
       if (!h || h.b < 0) return; const s = h.e.st.bs[h.b], k = 0.6 * ((P.proj.phys && P.proj.phys.force) ?? 1);
-      if (s.tx === null && P.proj.touch && P.proj.touch.pull) touchFx('pull', h);
+      if (s.tx === null && P.proj.touch) { if (P.proj.touch.pull) touchFx('pull', h); if (P.proj.touch.spull) { P.onSound(P.proj.touch.spull); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: P.proj.touch.spull }); } }
       s.tx = dx * k; s.ty = dy * k;
     }
-    function squeeze(h, amt) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.ts = amt; touchFx('squeeze', h); }
+    function squeeze(h, amt) {
+      if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.ts = amt; touchFx('squeeze', h);
+      const sq = P.proj.touch && P.proj.touch.ssqueeze; if (sq) { P.onSound(sq); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: sq }); }
+    }
     function release(h) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.tx = null; if (s.ts > 0.05) { s.vs -= 3; s.vy -= 50; } s.ts = 0; }
     function partMatrix(key) { const e = parts.find((x) => x.ch.id + '/' + x.q.id === key); return e ? e.st.M : null; }
     function charMatrix(ch) { // T(x,y) R(r) S(s·espelho, s)
@@ -1307,13 +1337,13 @@ window.MoaAnim = (() => {
       return [c * sx, sn * sx, -sn * sy, c * sy, ch.x, ch.y];
     }
 
-    Object.assign(P, { emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
+    Object.assign(P, { playSound, emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
       load, rebuild, update, render, resize, fit, zoomAt, toStage, toScreen, hit, slap, pull, squeeze, release,
       resetPhysics, partMatrix, charMatrix, pose, gl, canvas });
     return P;
   }
 
-  return { VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
+  return { ac, AUD_RE, VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
 })();
 </script>
 <script>/* 🎬 Minhas cenas: toca no jogo as cenas feitas no Animador (arquivo .moa).

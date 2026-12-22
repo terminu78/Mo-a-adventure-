@@ -16,7 +16,7 @@
     <button id="bExport" title="Exportar">📤 Exportar</button>
     <button id="bUndo" title="Desfazer (Ctrl+Z)">↶</button>
     <button id="bRedo" title="Refazer (Ctrl+Y)">↷</button>
-    <button id="bAnimImg" title="Importar uma imagem e animar (recorta o fundo, põe física e animações prontas)">🖼️ Animar imagem</button>
+    <button id="bAnimImg" class="imp" title="Importar PNG/JPG para animar: imagem inteira, recortar em peças, quadros ou peças separadas">📥 Importar PNG/JPG</button>
     <button id="bToy" title="Criar ou editar brinquedo">🧸 Brinquedo</button>
   </div>
   <nav id="modes">
@@ -73,6 +73,7 @@
       <label title="Mexer uma peça grava a chave sozinho"><input id="autoKey" type="checkbox" checked> chave automática</label>
       <span class="sep"></span>
       <select id="sndSel" title="Som"><option value="slap">tapa</option><option value="thump">batida</option><option value="sigh">suspiro</option><option value="kiss">beijo</option><option value="pop">pop</option><option value="moan">gemido</option></select>
+      <button id="sndImp" title="Importar meus sons (MP3/WAV/OGG)">🎵＋</button>
       <button id="sndAdd" title="Tocar este som neste tempo">🔊＋</button>
       <button id="sndDel" title="Apagar som/efeito/impulso perto deste tempo">🔇</button>
       <select id="fxSel" title="Efeito"></select>
@@ -90,6 +91,8 @@
 <input id="fileOpen" type="file" accept=".moa,.json,application/json" hidden>
 <input id="filePng" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <input id="fileBg" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<input id="fileSnd" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple hidden>
+<input id="fileImp" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg" multiple hidden>
 <input id="fileAnim" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <input id="fileLibImg" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <input id="fileFrame" type="file" accept="image/png,image/jpeg,image/webp" hidden>

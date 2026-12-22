@@ -15,7 +15,7 @@ para sprite sheet.
 
 | Lugar | O que tem |
 |---|---|
-| **Topo** | 📄 Novo · 📂 Abrir · 💾 Salvar · 📤 Exportar · ↶ ↷ desfazer/refazer · 🖼️ Animar imagem · 🧸 Brinquedo · modos **🧩 Montar / 🎞️ Animar / 🍑 Física / ✨ Efeitos / ▶ Testar** · ❓ Ajuda |
+| **Topo** | 📄 Novo · 📂 Abrir · 💾 Salvar · 📤 Exportar · ↶ ↷ desfazer/refazer · **📥 Importar PNG/JPG** · 🧸 Brinquedo · modos **🧩 Montar / 🎞️ Animar / 🍑 Física / ✨ Efeitos / ▶ Testar** · ❓ Ajuda |
 | **Esquerda (biblioteca)** | **Personagens** (todos os do jogo), **Cenários** (cenas prontas e fundos), **Imagens** (ícones, objetos e sprites do jogo + as suas) e **Meus** (seus personagens) |
 | **Meio** | O palco (a área tracejada é o quadro da cena), as ferramentas à direita e a **linha do tempo** embaixo |
 | **Direita (inspetor)** | Ajustes da cena, dos personagens, da peça selecionada e da chave |
@@ -126,6 +126,17 @@ Cada peça aceita até 6 áreas. A física reage sozinha a qualquer movimento da
 
 ---
 
+## 5a. 🎵 Sons
+
+- **Prontos:** tapa, batida, suspiro, beijo, pop e gemido.
+- **Meus sons:** importe **MP3, WAV, OGG ou M4A** (até 5 MB cada, até 40 por cena) no **🎵＋** da linha do tempo, no modo ✨ Efeitos (seção 🎵 Sons) ou arrastando para a janela. Dá para renomear, ajustar o volume (até 2×), ouvir e apagar.
+- **Onde usar:**
+  - na linha do tempo, com **🔊＋** no tempo atual;
+  - nos **toques** (tapa, puxar, apertar), com som próprio para cada um;
+  - nas **habilidades**.
+- Os sons vão dentro do .moa e tocam no jogo.
+- O **🎥 Vídeo WebM** sai **com som**.
+
 ## 5b. Limites da física (cena toda)
 
 No modo **🍑 Física**, no alto do painel, ficam os limites que valem para todas as áreas:
@@ -172,9 +183,24 @@ Detalhes:
 - O **ponto de encaixe** é a base (pivô). Os movimentos andam na direção da ponta: no 🧩 Montar, selecione o 🧍 do brinquedo e gire com **↻** (ou use o campo giro°).
 - Para mudar depois, selecione a peça do brinquedo e toque em **🧸 Editar**.
 
-## 5f. 🖼️ Animar imagem
+## 5f. 📥 Importar PNG/JPG para animar
 
-Use **🖼️ Animar imagem** (ou toque numa imagem da biblioteca). Escolha uma imagem e:
+O botão **📥 Importar PNG/JPG** fica no topo e no alto da aba Personagens. Você também pode **arrastar os arquivos para a janela**
+(imagens, sons ou um .moa). Escolha como animar:
+
+| Opção | O que faz |
+|---|---|
+| 🖼️ **Imagem inteira** | Física + animações prontas (abaixo) |
+| ✂️ **Recortar em peças** | Toque em volta de cada parte (cabeça, braço, coxa...) para desenhar o contorno e dê um nome. Feche no ✔ ou tocando no primeiro ponto. **Sobra nas bordas** deixa uma margem para a junta não abrir ao girar. O que sobrar vira a peça "corpo" (atrás, como pai das outras). Depois, no 🧩 Montar, ponha o pivô ◎ em cada junta. |
+| 🎞️ **Vários quadros / sprite sheet** | Escolha várias imagens (cada uma é um quadro) ou uma folha só (diga colunas e linhas). Escolha os quadros por segundo e se repete. Vira a animação "Quadros" (até 48 quadros), com física opcional nos glúteos. |
+| 🧩 **Peças já separadas** | Um PNG por peça (seção 3) |
+| 🌄 **Fundo da cena** | Usa a imagem como fundo |
+
+Todas recortam o fundo de cor lisa com o controle **Recortar fundo**.
+
+### Imagem inteira
+
+Escolha uma imagem (ou toque numa imagem da biblioteca) e:
 1. **Recortar fundo:** tira a cor da borda (0 = não recorta) e corta as sobras.
 2. **Física:** 2 áreas nos glúteos e/ou 2 no peito (aparecem em amarelo na prévia).
 3. **Animações prontas:** Respirar, Twerk, Pounding, Rebolar e Quicar.
@@ -209,7 +235,7 @@ Ela toca igual no jogo.
 - **📤 Exportar:**
   - **📦 Pacote para o jogo (.moa):** no jogo, abra **Mapa → 🎬 Minhas cenas → 📥 Importar cena**.
     Cada animação vira um botão, com tapa, puxar e apertar, velocidade e firmeza.
-  - **🎥 Vídeo WebM:** grava cerca de 4 s da animação escolhida, sem som.
+  - **🎥 Vídeo WebM:** grava cerca de 4 s da animação escolhida, com os sons.
   - **🌀 GIF animado:** até 512 px e 256 cores.
   - **🖼️ Sprite sheet PNG:** todos os quadros numa imagem só. O nome do arquivo informa o tamanho do quadro e quantos são.
 
@@ -233,7 +259,7 @@ Escolha a **animação**, o **tamanho** e os **quadros por segundo** na janela d
 
 ## 9. Limites (para não travar o jogo nem o celular)
 
-- 12 personagens por cena, 80 peças por personagem, 8 imagens por peça e 6 áreas de física por peça.
+- 12 personagens por cena, 80 peças por personagem, 48 imagens (quadros) por peça e 6 áreas de física por peça.
 - 40 animações por cena, de até 120 s cada, e 6000 chaves no total.
 - 40 efeitos e 24 habilidades por cena; até 400 partículas na tela ao mesmo tempo.
 - Até 8 MB por imagem e 80 MB por arquivo.

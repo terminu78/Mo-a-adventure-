@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; style-src 'sha256-M3lIBgJU+M3eVCOz/HA5+c/15EzpX3xbBCv6ruyS6oU='; script-src 'sha256-8WpsHIS4CbiRQwprzjEOK9nx/7NNZ4KVZuWISPFzKF8=' 'sha256-rw1Ydqpr5R1fIWyBjdvjQhxCLYtHN3rwRcJrDNTSnzM=' 'sha256-WXklHprGMahDKRPtHQmROrCkrWD/4vjAa+hZDr/OcWs=' 'sha256-cxFgw1BDo54e0xBPQ/HYbbT0t0vBjVXfpD00yafvGlk='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; style-src 'sha256-r9jCWEFjkaUJfPz2krU4eniNK4Mp9c4+YQucB9pmMCA='; script-src 'sha256-Cvxm2e+fgMx7sWlmD1CCe5K4ifkP5iZRrhUSD0D+0mY=' 'sha256-rw1Ydqpr5R1fIWyBjdvjQhxCLYtHN3rwRcJrDNTSnzM=' 'sha256-WXklHprGMahDKRPtHQmROrCkrWD/4vjAa+hZDr/OcWs=' 'sha256-vdYWZnVUlC3EXr0HBFrZtX6FVK1CvYoFwjGibHpENs0='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Moa Animador</title>
 <style>* { box-sizing: border-box; }
@@ -115,6 +115,11 @@ canvas.prev { display: block; margin: 0 auto; }
 #testbar .skill { position: relative; overflow: hidden; }
 #testbar .skill i { position: absolute; left: 0; bottom: 0; height: 3px; background: #ffd166; }
 .fxitem.on { border-color: #ffd166; }
+
+#top button.imp, button.big { background: #ff7ad0; color: #22102e; border-color: #ff7ad0; font-weight: 700; }
+button.big { padding: 10px; margin-bottom: 6px; }
+body.drop::after { content: "Solte aqui: PNG/JPG para animar, sons ou .moa"; position: fixed; inset: 10px; border: 3px dashed #ff7ad0; border-radius: 16px; background: rgba(18,12,34,.8); color: #ff9ad8; display: flex; align-items: center; justify-content: center; font-size: 20px; z-index: 20; pointer-events: none; }
+#modal .box small { display: block; }
 </style>
 </head>
 <body>
@@ -127,7 +132,7 @@ canvas.prev { display: block; margin: 0 auto; }
     <button id="bExport" title="Exportar">📤 Exportar</button>
     <button id="bUndo" title="Desfazer (Ctrl+Z)">↶</button>
     <button id="bRedo" title="Refazer (Ctrl+Y)">↷</button>
-    <button id="bAnimImg" title="Importar uma imagem e animar (recorta o fundo, põe física e animações prontas)">🖼️ Animar imagem</button>
+    <button id="bAnimImg" class="imp" title="Importar PNG/JPG para animar: imagem inteira, recortar em peças, quadros ou peças separadas">📥 Importar PNG/JPG</button>
     <button id="bToy" title="Criar ou editar brinquedo">🧸 Brinquedo</button>
   </div>
   <nav id="modes">
@@ -184,6 +189,7 @@ canvas.prev { display: block; margin: 0 auto; }
       <label title="Mexer uma peça grava a chave sozinho"><input id="autoKey" type="checkbox" checked> chave automática</label>
       <span class="sep"></span>
       <select id="sndSel" title="Som"><option value="slap">tapa</option><option value="thump">batida</option><option value="sigh">suspiro</option><option value="kiss">beijo</option><option value="pop">pop</option><option value="moan">gemido</option></select>
+      <button id="sndImp" title="Importar meus sons (MP3/WAV/OGG)">🎵＋</button>
       <button id="sndAdd" title="Tocar este som neste tempo">🔊＋</button>
       <button id="sndDel" title="Apagar som/efeito/impulso perto deste tempo">🔇</button>
       <select id="fxSel" title="Efeito"></select>
@@ -201,6 +207,8 @@ canvas.prev { display: block; margin: 0 auto; }
 <input id="fileOpen" type="file" accept=".moa,.json,application/json" hidden>
 <input id="filePng" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <input id="fileBg" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<input id="fileSnd" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple hidden>
+<input id="fileImp" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg" multiple hidden>
 <input id="fileAnim" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <input id="fileLibImg" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <input id="fileFrame" type="file" accept="image/png,image/jpeg,image/webp" hidden>
@@ -221,8 +229,9 @@ canvas.prev { display: block; margin: 0 auto; }
 'use strict';
 window.MoaAnim = (() => {
   const VER = 1;
-  const LIM = { fx: 40, skills: 24, chars: 12, parts: 80, imgs: 8, clips: 40, keys: 6000, ev: 300, bumps: 6, assets: 160, img: 8e6, total: 80e6, name: 40, dur: 120 };
+  const LIM = { fx: 40, skills: 24, chars: 12, parts: 80, imgs: 48, sounds: 40, aud: 7e6, clips: 40, keys: 6000, ev: 300, bumps: 6, assets: 160, img: 8e6, total: 80e6, name: 40, dur: 120 };
   const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+  const AUD_RE = /^data:audio\/(mpeg|mp3|wav|x-wav|wave|ogg|webm|mp4|aac|x-m4a);base64,[A-Za-z0-9+/]+=*$/;
   const SNDS = ['slap', 'thump', 'sigh', 'kiss', 'pop', 'moan'];
   const EASES = ['linear', 'ease', 'in', 'out', 'step'];
   const SHAPES = ['heart', 'star', 'spark', 'drop', 'circle', 'ring', 'text', 'img'];
@@ -238,7 +247,8 @@ window.MoaAnim = (() => {
   /* ===================== PROJETO ===================== */
   function newProject() {
     return { v: VER, name: 'Minha cena', w: 400, h: 600, pixel: true, bg: { color: '#2a1f4a', asset: null }, assets: {}, chars: [],
-      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], touch: { slap: null, pull: null, squeeze: null }, skills: [],
+      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], sounds: [], skills: [],
+      touch: { slap: null, pull: null, squeeze: null, sslap: 'slap', spull: null, ssqueeze: null },
       clips: [{ id: 'idle', name: 'Parado', dur: 2, loop: true, tracks: {}, ev: [] }] };
   }
   function sanitize(src) {
@@ -250,11 +260,19 @@ window.MoaAnim = (() => {
     const A = src.assets && typeof src.assets === 'object' ? src.assets : {};
     for (const id of Object.keys(A).slice(0, LIM.assets)) {
       const d = A[id] && A[id].data;
-      if (!okId(id) || typeof d !== 'string' || d.length > LIM.img || !IMG_RE.test(d)) continue;
+      if (!okId(id) || typeof d !== 'string') continue;
+      if (!(d.length <= LIM.img && IMG_RE.test(d)) && !(d.length <= LIM.aud && AUD_RE.test(d))) continue;
       total += d.length; if (total > LIM.total) throw new Error('Arquivo grande demais.');
       p.assets[id] = { data: d };
     }
-    const has = (id) => okId(id) && !!p.assets[id];
+    const has = (id) => okId(id) && !!p.assets[id] && p.assets[id].data.startsWith('data:image');
+    const hasAud = (id) => okId(id) && !!p.assets[id] && p.assets[id].data.startsWith('data:audio');
+    const sndIds = new Set();
+    for (const so of (Array.isArray(src.sounds) ? src.sounds : []).slice(0, LIM.sounds)) {
+      if (!so || !okId(so.id) || sndIds.has(so.id) || SNDS.includes(so.id) || !hasAud(so.asset)) continue;
+      sndIds.add(so.id); p.sounds.push({ id: so.id, name: str(so.name, 'Som'), asset: so.asset, vol: num(so.vol, 0, 2, 1) });
+    }
+    const sndOk = (v) => (SNDS.includes(v) || sndIds.has(v) ? v : null);
     const bg = src.bg || {};
     p.bg = { color: /^#[0-9a-fA-F]{6}$/.test(bg.color) ? bg.color : '#2a1f4a', asset: has(bg.asset) ? bg.asset : null };
     const chars = Array.isArray(src.chars) ? src.chars.slice(0, LIM.chars) : [];
@@ -294,7 +312,8 @@ window.MoaAnim = (() => {
     }
     const fxOk = (id) => (fxIds.has(id) ? id : null);
     const T0 = src.touch && typeof src.touch === 'object' ? src.touch : {};
-    p.touch = { slap: fxOk(T0.slap), pull: fxOk(T0.pull), squeeze: fxOk(T0.squeeze) };
+    p.touch = { slap: fxOk(T0.slap), pull: fxOk(T0.pull), squeeze: fxOk(T0.squeeze),
+      sslap: T0.sslap === undefined ? 'slap' : sndOk(T0.sslap), spull: sndOk(T0.spull), ssqueeze: sndOk(T0.ssqueeze) };
     const partsOf = Object.fromEntries(p.chars.map((c) => [c.id, new Set(c.parts.map((q) => q.id))]));
     const okAt = (at) => { if (typeof at !== 'string') return null; const [ci, pi] = at.split('/'); return partsOf[ci] && (pi === '_root' || partsOf[ci].has(pi)) ? ci + '/' + pi : null; };
     const clips = Array.isArray(src.clips) ? src.clips.slice(0, LIM.clips) : [];
@@ -322,7 +341,7 @@ window.MoaAnim = (() => {
       for (const e of (Array.isArray(c.ev) ? c.ev : []).slice(0, LIM.ev)) {
         if (!e || typeof e !== 'object') continue;
         const o = { t: num(e.t, 0, LIM.dur, 0) };
-        if (SNDS.includes(e.s)) o.s = e.s;
+        if (sndOk(e.s)) o.s = e.s;
         if (fxOk(e.fx)) o.fx = e.fx;
         const at = okAt(e.at); if (at) o.at = at;
         if (at && e.hit && typeof e.hit === 'object') o.hit = { b: Math.round(num(e.hit.b, 0, 5, 0)), vx: num(e.hit.vx, -5000, 5000, 0), vy: num(e.hit.vy, -5000, 5000, 0), vs: num(e.hit.vs, -50, 50, 0) };
@@ -337,7 +356,7 @@ window.MoaAnim = (() => {
       if (!k || !okId(k.id) || skIds.has(k.id)) continue;
       skIds.add(k.id);
       p.skills.push({ id: k.id, name: str(k.name, 'Habilidade'), icon: str(k.icon, '✨', 4), clip: clipIds2.has(k.clip) ? k.clip : null,
-        fx: fxOk(k.fx), s: SNDS.includes(k.s) ? k.s : null, at: okAt(k.at), push: num(k.push, 0, 5, 1), cd: num(k.cd, 0, 60, 1) });
+        fx: fxOk(k.fx), s: sndOk(k.s), at: okAt(k.at), push: num(k.push, 0, 5, 1), cd: num(k.cd, 0, 60, 1) });
     }
     return p;
   }
@@ -397,17 +416,18 @@ window.MoaAnim = (() => {
 
   /* ===================== SOM (sintetizado, sem arquivos) ===================== */
   let AC = null;
-  function sound(name, vol = 0.5) {
+  function ac() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); return AC; }
+  function b64buf(data) { const b = atob(data.slice(data.indexOf(',') + 1)), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
+  function sound(name, vol = 0.5, dest) {
     try {
-      if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
-      if (AC.state === 'suspended') AC.resume();
+      ac();
       const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
       const P = { slap: ['square', 900, 120, 0.08], thump: ['sine', 140, 50, 0.2], sigh: ['triangle', 420, 260, 0.5],
         kiss: ['sine', 1200, 1700, 0.12], pop: ['sine', 500, 900, 0.08], moan: ['triangle', 330, 240, 0.7] }[name];
       if (!P) return;
       o.type = P[0]; o.frequency.setValueAtTime(P[1], t); o.frequency.exponentialRampToValueAtTime(P[2], t + P[3]);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + P[3]);
-      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + P[3] + 0.02);
+      o.connect(g); g.connect(AC.destination); if (dest) g.connect(dest); o.start(t); o.stop(t + P[3] + 0.02);
     } catch (e) { /* sem áudio */ }
   }
 
@@ -428,7 +448,7 @@ window.MoaAnim = (() => {
 
     const P = {
       proj: null, tex: {}, alpha: {}, clip: 0, t: 0, playing: true, speed: 1, view: { s: 1, ox: 0, oy: 0 }, dpr: 1, W: 1, H: 1,
-      firm: null, rest: false, onSound: opts.onSound || ((s) => sound(s)), onEnd: null, highlight: null, ready: false,
+      firm: null, rest: false, onSound: opts.onSound || ((s) => playSound(s)), audioDest: null, mute: !!opts.mute, onEnd: null, highlight: null, ready: false,
     };
     let parts = [], verts = new Float32Array(0), order = [], solid = null, ns = 0;
 
@@ -449,7 +469,16 @@ window.MoaAnim = (() => {
       for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
       return { w, h, a };
     }
-    const loaded = {};
+    const loaded = {}, bufs = {};
+    function playSound(name) { // som pronto (sintetizado) ou som importado
+      if (!name || P.mute) return;
+      const b = bufs[name];
+      if (!b) return sound(name, 0.5, P.audioDest);
+      try {
+        const so = (P.proj.sounds || []).find((x) => x.id === name), src = ac().createBufferSource(), g = AC.createGain();
+        g.gain.value = so ? so.vol : 1; src.buffer = b; src.connect(g); g.connect(AC.destination); if (P.audioDest) g.connect(P.audioDest); src.start();
+      } catch (e) { /* sem áudio */ }
+    }
     async function load(proj) {
       P.proj = proj; P.ready = false;
       for (const id of Object.keys(proj.assets)) {
@@ -460,6 +489,11 @@ window.MoaAnim = (() => {
         if (P.tex[id]) gl.deleteTexture(P.tex[id]);
         P.tex[id] = texFrom(img); P.alpha[id] = alphaOf(img); P.alpha[id].iw = img.width; P.alpha[id].ih = img.height;
         loaded[id] = proj.assets[id].data;
+      }
+      for (const so of proj.sounds || []) {
+        const d = proj.assets[so.asset] && proj.assets[so.asset].data;
+        if (!d || bufs[so.id] && bufs[so.id].src === d) continue;
+        try { const b = await ac().decodeAudioData(b64buf(d)); b.src = d; bufs[so.id] = b; } catch (e) { /* som inválido: ignora */ }
       }
       if (!solid) { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); solid = texFrom(c); }
       rebuild(); P.ready = true;
@@ -800,15 +834,19 @@ window.MoaAnim = (() => {
       const s = h.e.st.bs[h.b], b = h.part.bumps[h.b], p = (0.6 + Math.random() * 0.4) * power * force;
       const vx = (-(h.lx - b.cx) / b.rx) * 220 * p, vy = (160 + 240 * p) * (h.ly < b.cy ? 1 : 0.6), vs = 3 + 3 * p;
       s.vx += vx; s.vy += vy; s.vs += vs; recHit(h.e, h.b, vx, vy, vs);
-      P.onSound('slap'); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: 'slap' });
+      const ss = P.proj.touch ? P.proj.touch.sslap : 'slap';
+      if (ss) { P.onSound(ss); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: ss }); }
       touchFx('slap', h); return true;
     }
     function pull(h, dx, dy) {
       if (!h || h.b < 0) return; const s = h.e.st.bs[h.b], k = 0.6 * ((P.proj.phys && P.proj.phys.force) ?? 1);
-      if (s.tx === null && P.proj.touch && P.proj.touch.pull) touchFx('pull', h);
+      if (s.tx === null && P.proj.touch) { if (P.proj.touch.pull) touchFx('pull', h); if (P.proj.touch.spull) { P.onSound(P.proj.touch.spull); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: P.proj.touch.spull }); } }
       s.tx = dx * k; s.ty = dy * k;
     }
-    function squeeze(h, amt) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.ts = amt; touchFx('squeeze', h); }
+    function squeeze(h, amt) {
+      if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.ts = amt; touchFx('squeeze', h);
+      const sq = P.proj.touch && P.proj.touch.ssqueeze; if (sq) { P.onSound(sq); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: sq }); }
+    }
     function release(h) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.tx = null; if (s.ts > 0.05) { s.vs -= 3; s.vy -= 50; } s.ts = 0; }
     function partMatrix(key) { const e = parts.find((x) => x.ch.id + '/' + x.q.id === key); return e ? e.st.M : null; }
     function charMatrix(ch) { // T(x,y) R(r) S(s·espelho, s)
@@ -816,13 +854,13 @@ window.MoaAnim = (() => {
       return [c * sx, sn * sx, -sn * sy, c * sy, ch.x, ch.y];
     }
 
-    Object.assign(P, { emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
+    Object.assign(P, { playSound, emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
       load, rebuild, update, render, resize, fit, zoomAt, toStage, toScreen, hit, slap, pull, squeeze, release,
       resetPhysics, partMatrix, charMatrix, pose, gl, canvas });
     return P;
   }
 
-  return { VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
+  return { ac, AUD_RE, VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
 })();
 </script>
 <script>/* Parceiro opcional nos minigames e na Casa Mágica (escolha no botão 👤):
@@ -1004,6 +1042,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     const used = new Set(); if (proj.bg.asset) used.add(proj.bg.asset);
     for (const c of proj.chars) for (const q of c.parts) q.imgs.forEach((i) => used.add(i));
     for (const f of proj.fx) if (f.img) used.add(f.img);
+    for (const so of proj.sounds) used.add(so.asset);
     const out = JSON.parse(JSON.stringify(proj, (k, v) => (k === 'assets' ? undefined : v)));
     out.assets = {}; for (const id of used) if (proj.assets[id]) out.assets[id] = proj.assets[id];
     out.v = M.VER; return out;
@@ -1117,6 +1156,8 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
       box.append(b);
     };
     if (ED.lib === 'chars') {
+      const imp = btn('📥 Importar PNG/JPG para animar', () => importHub([]), 'Imagem inteira, recortar em peças, quadros ou peças separadas', 'wide big');
+      box.append(imp);
       let grp = '';
       const all = LIB.chars.concat([genChar('cyl'), genChar('man')].map((c) => Object.assign(c, { gen: true })));
       for (const c of all) {
@@ -1156,8 +1197,9 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
   document.querySelectorAll('#lib .tabs button').forEach((b) => b.addEventListener('click', () => { ED.lib = b.dataset.lib; renderLib(); }));
 
   /* ===================== peças próprias ===================== */
-  $('#filePng').addEventListener('change', async (e) => {
-    const files = [...e.target.files].slice(0, M.LIM.parts); e.target.value = '';
+  $('#filePng').addEventListener('change', async (e) => { const fs = [...e.target.files]; e.target.value = ''; await addPieces(fs); });
+  async function addPieces(fs) {
+    const files = fs.slice(0, M.LIM.parts);
     if (!files.length) return;
     let ch = ED.newChar ? null : selChar(); ED.newChar = false;
     const imgs = [];
@@ -1181,7 +1223,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
       ED.sel = { char: ch.id, part: pid, bump: -1 };
     }
     await P.load(proj); commit(); refresh(); toast('Peças adicionadas. Arraste para montar e marque o pivô (◎).');
-  });
+  }
   $('#fileFrame').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; const q = selPart(); if (!f || !q) return;
     if (q.imgs.length >= M.LIM.imgs) return toast('Máximo de ' + M.LIM.imgs + ' imagens por peça.');
@@ -1465,7 +1507,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
   $('#kEase').addEventListener('change', (e) => { const k = keyAt(trackKey(), P.t); if (k) { k.e = e.target.value; commit(); } });
   $('#sndAdd').addEventListener('click', () => {
     const c = curClip(); if (c.ev.length >= M.LIM.ev) return;
-    const o = { t: snapT(P.t), s: $('#sndSel').value }; c.ev.push(o); c.ev.sort((a, b) => a.t - b.t); M.sound($('#sndSel').value); commit(); ED.tlDirty = true;
+    const o = { t: snapT(P.t), s: $('#sndSel').value }; c.ev.push(o); c.ev.sort((a, b) => a.t - b.t); P.playSound($('#sndSel').value); commit(); ED.tlDirty = true;
   });
   $('#sndDel').addEventListener('click', () => {
     const c = curClip(), i = c.ev.findIndex((e) => Math.abs(e.t - P.t) < Math.max(0.05, c.dur * 0.03));
@@ -1770,7 +1812,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     const run = (fn) => async () => { status.textContent = 'Gerando…'; try { await fn(); status.textContent = 'Pronto!'; } catch (err) { status.textContent = 'Erro: ' + err.message; } };
     b.append(el('p', null, 'Animação, tamanho e quadros por segundo (para vídeo, GIF e sprite sheet):'), opts,
       btn('📦 Pacote para o jogo (.moa)', () => { saveMoa(); }, 'Abra no jogo: Mapa → 🎬 Minhas cenas → Importar', 'wide'),
-      btn('🎥 Vídeo WebM', run(() => exportVideo(+clipSel.value, +size.value, +fps.value)), 'Grava a animação em vídeo (sem som)', 'wide'),
+      btn('🎥 Vídeo WebM (com som)', run(() => exportVideo(+clipSel.value, +size.value, +fps.value)), 'Grava a animação em vídeo, com os sons', 'wide'),
       btn('🌀 GIF animado', run(() => exportGif(+clipSel.value, +size.value, +fps.value)), 'GIF (até 256 cores)', 'wide'),
       btn('🖼️ Sprite sheet PNG', run(() => exportSheet(+clipSel.value, +size.value, +fps.value)), 'Todos os quadros numa imagem', 'wide'), status);
     modal('📤 Exportar', b);
@@ -1789,13 +1831,21 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     const keep = P.clip; P.clip = ci; const { X, cv } = await offPlayer(side); P.clip = keep;
     const clip = X.proj.clips[ci], loops = clip.loop ? Math.max(1, Math.ceil(4 / clip.dur)) : 1;
     const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-    const stream = cv.captureStream(fps), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 }), chunks = [];
+    const stream = cv.captureStream(fps);
+    let hum = null;
+    try {
+      const A = M.ac(), dest = A.createMediaStreamDestination(); X.audioDest = dest; X.onSound = (n) => X.playSound(n);
+      hum = A.createOscillator(); const z = A.createGain(); z.gain.value = 0; hum.connect(z); z.connect(dest); hum.start(); // silêncio contínuo: o vídeo não trava sem som
+      stream.addTrack(dest.stream.getAudioTracks()[0]);
+    } catch (e) { /* sem som */ }
+    const type2 = stream.getAudioTracks().length ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'].find((t) => MediaRecorder.isTypeSupported(t)) : null;
+    const rec = new MediaRecorder(stream, { mimeType: type2 || type, videoBitsPerSecond: 6e6 }), chunks = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const done = new Promise((ok) => { rec.onstop = ok; });
     X.playing = true; X.t = 0; rec.start();
     const total = clip.dur * loops; let last = performance.now(), el2 = 0;
     await new Promise((ok) => { const tick = (now) => { const dt = (now - last) / 1000; last = now; el2 += dt; X.update(dt); X.render(); if (el2 < total) requestAnimationFrame(tick); else ok(); }; requestAnimationFrame(tick); });
-    rec.stop(); await done;
+    rec.stop(); await done; if (hum) hum.stop();
     download(new Blob(chunks, { type: 'video/webm' }), `${slug()}_${clip.name}.webm`);
     X.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
@@ -1860,6 +1910,8 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
       ['⏺ Gravar jogada', 'No ▶ Testar, grave: tudo que você fizer (animações, toques, puxões, habilidades) vira uma animação nova e editável.'],
       ['🖼️ Animar imagem / 🧸 Brinquedo', 'Animar imagem: carrega uma imagem, recorta o fundo e já sai com física e animações. Brinquedo: crie por formas (ou PNG) com Vai-e-vem, Vibrar e Girar.'],
       ['⚙️ Física sem limite', 'No 🍑 Física: dureza (1 = parado), deformação máxima, força e velocidade da cena toda. ⚙️ Gerar cria movimento automático (onda, quique, mola).'],
+      ['🎵 Sons', 'Importe MP3/WAV/OGG (modo ✨ Efeitos ou 🎵＋ na linha do tempo). Use com 🔊＋, nos toques e nas habilidades. O vídeo exportado sai com som.'],
+      ['📥 Importar PNG/JPG', 'Imagem inteira com física, recortar em peças (desenhe contornos), quadro a quadro (várias imagens ou sprite sheet) ou peças separadas. Também dá para arrastar arquivos para a janela.'],
       ['Atalhos', 'Espaço = tocar/pausar · Ctrl+Z/Ctrl+Y = desfazer/refazer · Ctrl+S = salvar · roda/pinça = zoom · arrastar fundo = mover a vista · Shift ao girar = passos de 15°.'],
     ];
     for (const [t, d] of steps) { b.append(el('h4', null, t), el('p', null, d)); }
@@ -1953,10 +2005,14 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     }
     box.append(s);
     // toque
-    const t = sec('👆 Efeitos de toque');
+    soundsPanel(box);
+    const t = sec('👆 Efeitos e sons de toque');
     for (const [k, n] of [['slap', 'Tapa (toque)'], ['pull', 'Puxar (arrastar)'], ['squeeze', 'Apertar (segurar)']]) {
       const l = el('label', 'num'); l.append(el('span', null, n)); const sel = el('select'); fxOptions(sel, proj.touch[k]);
-      sel.addEventListener('change', () => { proj.touch[k] = sel.value || null; commit(); }); l.append(sel); t.append(l);
+      sel.addEventListener('change', () => { proj.touch[k] = sel.value || null; commit(); });
+      const ss = el('select'); sndOptions(ss, proj.touch['s' + k], '— sem som —');
+      ss.addEventListener('change', () => { proj.touch['s' + k] = ss.value || null; commit(); if (ss.value) P.playSound(ss.value); });
+      const r = el('div', 'row2'); r.append(sel, ss); l.append(r); t.append(l);
     }
     box.append(t);
     // habilidades
@@ -1974,7 +2030,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
       const mk = (label, sel, fn) => { const l = el('label', 'num'); l.append(el('span', null, label), sel); sel.addEventListener('change', () => { fn(sel.value || null); commit(); }); return l; };
       const cs = el('select'); cs.append(new Option('— sem animação —', '')); for (const c of proj.clips) cs.append(new Option(c.name, c.id, false, c.id === sk.clip));
       const fs = el('select'); fxOptions(fs, sk.fx);
-      const ss = el('select'); ss.append(new Option('— sem som —', '')); for (const n of M.SNDS) ss.append(new Option(n, n, false, n === sk.s));
+      const ss = el('select'); sndOptions(ss, sk.s, '— sem som —');
       const as = el('select'); atOptions(as, sk.at);
       b.append(mk('Animação', cs, (v) => { sk.clip = v; }), mk('Efeito', fs, (v) => { sk.fx = v; }), mk('Som', ss, (v) => { sk.s = v; }), mk('Onde (efeito e empurrão)', as, (v) => { sk.at = v; }),
         slider('Empurrão na física', sk.push, 0, 5, 0.05, (v) => { sk.push = v; }), slider('Recarga (s)', sk.cd, 0, 60, 0.5, (v) => { sk.cd = v; }));
@@ -2169,7 +2225,6 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
       }, null, 'wide'));
     modal('🖼️ Animar imagem', b);
   }
-  $('#bAnimImg').addEventListener('click', () => { ED.toyPng = false; $('#fileAnim').click(); });
   $('#fileAnim').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 30e6) return toast('Use PNG, JPG ou WEBP de até 30 MB.');
@@ -2209,6 +2264,200 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     renderLib();
   });
 
+
+  /* ===================== sons (prontos + importados) ===================== */
+  const SND_PT = { slap: 'tapa', thump: 'batida', sigh: 'suspiro', kiss: 'beijo', pop: 'pop', moan: 'gemido' };
+  const sndName = (id) => SND_PT[id] || ((proj.sounds.find((x) => x.id === id) || {}).name) || id;
+  function sndOptions(sel, val, none) {
+    if (none) sel.append(new Option(none, ''));
+    const g1 = el('optgroup'); g1.label = 'Prontos'; for (const n of M.SNDS) g1.append(new Option(SND_PT[n], n, false, n === val)); sel.append(g1);
+    if (proj.sounds.length) { const g2 = el('optgroup'); g2.label = 'Meus sons'; for (const so of proj.sounds) g2.append(new Option('🎵 ' + so.name, so.id, false, so.id === val)); sel.append(g2); }
+  }
+  function renderSndSel() { const s = $('#sndSel'), v = s.value || 'slap'; s.textContent = ''; sndOptions(s, v); if (!s.value) s.value = 'slap'; }
+  $('#sndImp').addEventListener('click', () => $('#fileSnd').click());
+  $('#fileSnd').addEventListener('change', async (e) => {
+    const files = [...e.target.files]; e.target.value = '';
+    let last = null;
+    for (const f of files) {
+      if (proj.sounds.length >= M.LIM.sounds) { toast('Máximo de ' + M.LIM.sounds + ' sons.'); break; }
+      if (!/^audio\//.test(f.type) || f.size > 5e6) { toast(f.name + ': use MP3, WAV, OGG ou M4A de até 5 MB.'); continue; }
+      let data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+      data = data.replace(/^data:audio\/[^;]+;/, (m) => (M.AUD_RE.test(m + 'base64,AA') ? m : 'data:audio/mpeg;'));
+      if (!M.AUD_RE.test(data)) { toast(f.name + ': formato não aceito.'); continue; }
+      try { await M.ac().decodeAudioData(b64(data)); } catch (er) { toast(f.name + ': o navegador não conseguiu ler este som.'); continue; }
+      const aid = M.newId('a'), sid = M.newId('s'); proj.assets[aid] = { data };
+      proj.sounds.push({ id: sid, name: f.name.replace(/\.[^.]+$/, '').replace(/[<>]/g, '').slice(0, 40) || 'Som', asset: aid, vol: 1 }); last = sid;
+    }
+    if (!last) return;
+    await P.load(proj); commit(); refresh(); $('#sndSel').value = last; P.playSound(last); toast('Som importado. Use 🔊＋ na linha do tempo, nas habilidades ou nos toques.');
+  });
+  function b64(data) { const b = atob(data.slice(data.indexOf(',') + 1)), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
+  function soundsPanel(box) {
+    const s = sec('🎵 Sons');
+    s.append(el('p', 'muted', 'Importe MP3/WAV/OGG/M4A (até 5 MB cada). Use na linha do tempo (🔊＋), nos toques e nas habilidades. Saem também no vídeo exportado.'),
+      btn('📁 Importar sons…', () => $('#fileSnd').click(), null, 'wide'));
+    const pre = el('div', 'btns'); for (const n of M.SNDS) pre.append(btn('▶ ' + SND_PT[n], () => P.playSound(n))); s.append(pre);
+    for (const so of proj.sounds) {
+      const b = el('div', 'bump');
+      b.append(textIn(so.name, (v) => { so.name = v || 'Som'; }), slider('Volume', so.vol, 0, 2, 0.05, (v) => { so.vol = v; }));
+      const bt = el('div', 'btns');
+      bt.append(btn('▶ Ouvir', () => P.playSound(so.id)), btn('🗑', () => {
+        if (!confirm('Apagar o som "' + so.name + '"?')) return;
+        proj.sounds = proj.sounds.filter((x) => x !== so);
+        for (const c of proj.clips) c.ev = c.ev.filter((e) => e.s !== so.id || e.fx || e.hit).map((e) => { if (e.s === so.id) delete e.s; return e; });
+        for (const k of proj.skills) if (k.s === so.id) k.s = null;
+        for (const k of ['sslap', 'spull', 'ssqueeze']) if (proj.touch[k] === so.id) proj.touch[k] = null;
+        commit(); refresh();
+      }));
+      b.append(bt); s.append(b);
+    }
+    box.append(s);
+  }
+
+  /* ===================== 📥 importar PNG/JPG para animar ===================== */
+  const readURL = (f) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+  const okImg = (f) => /^image\/(png|jpeg|webp)$/.test(f.type) && f.size <= 30e6;
+  const loadImg = (src) => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('Imagem inválida.')); i.src = src; });
+  function importHub(files) {
+    files = (files || []).filter(okImg);
+    const b = el('div');
+    const go = (fn) => () => { if (files.length) fn(files); else { ED.pick = fn; $('#fileImp').click(); } };
+    b.append(el('p', 'muted', files.length ? files.length + ' imagem(ns) escolhida(s). Como quer animar?' : 'PNG ou JPG (também WEBP). Você também pode arrastar os arquivos para a janela.'),
+      btn('🖼️ Animar a imagem inteira (física + animações prontas)', go(async (fs) => animWizard(await readURL(fs[0]), fs[0].name.replace(/\.[^.]+$/, ''))), 'Uma imagem vira um personagem com física', 'wide'),
+      btn('✂️ Recortar em peças (cabeça, braço, coxa…)', go(async (fs) => cutWizard(await readURL(fs[0]), fs[0].name.replace(/\.[^.]+$/, ''))), 'Desenhe os recortes e anime cada peça', 'wide'),
+      btn('🎞️ Vários quadros / sprite sheet (quadro a quadro)', go((fs) => framesWizard(fs)), 'Várias imagens ou uma folha de quadros', 'wide'),
+      btn('🧩 Peças já separadas (um PNG por peça)', go(async (fs) => { ED.newChar = true; await addPieces(fs); $('#modal').hidden = true; }), 'Monte no 🧩 Montar', 'wide'),
+      btn('🌄 Usar como fundo da cena', go(async (fs) => { const im = await fileToPng(fs[0]); const aid = M.newId('b'); proj.assets[aid] = { data: im.data }; proj.bg.asset = aid; await P.load(proj); commit(); $('#modal').hidden = true; }), null, 'wide'));
+    modal('📥 Importar PNG/JPG', b);
+  }
+  $('#fileImp').addEventListener('change', async (e) => { const fs = [...e.target.files]; e.target.value = ''; const fn = ED.pick; ED.pick = null; if (fn && fs.length) { const ok = fs.filter(okImg); if (!ok.length) return toast('Use PNG, JPG ou WEBP de até 30 MB.'); fn(ok); } });
+  $('#bAnimImg').addEventListener('click', () => importHub([]));
+  // arrastar e soltar: imagens -> importar; .moa -> abrir projeto
+  window.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drop'); });
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault(); document.body.classList.remove('drop');
+    const fs = [...(e.dataTransfer && e.dataTransfer.files || [])]; if (!fs.length) return;
+    const moa = fs.find((f) => /\.(moa|json)$/i.test(f.name));
+    if (moa) { if (moa.size > 100e6) return toast('Arquivo grande demais.'); try { await setProject(M.sanitize(JSON.parse(await moa.text()))); toast('Aberto: ' + proj.name); } catch (er) { toast('Não deu para abrir: ' + er.message); } return; }
+    const snd = fs.filter((f) => /^audio\//.test(f.type));
+    if (snd.length) { const dt = new DataTransfer(); snd.forEach((f) => dt.items.add(f)); $('#fileSnd').files = dt.files; $('#fileSnd').dispatchEvent(new Event('change')); }
+    const imgs = fs.filter(okImg); if (imgs.length) importHub(imgs);
+  });
+
+  /* ---- vários quadros: imagens soltas ou sprite sheet -> uma peça com quadros + animação ---- */
+  async function framesWizard(files) {
+    const srcs = [];
+    for (const f of files.slice(0, M.LIM.imgs)) srcs.push(await loadImg(await readURL(f)));
+    const b = el('div'); const prev = el('canvas', 'prev');
+    const V = { cols: srcs.length > 1 ? 1 : 4, rows: 1, fps: 10, tol: 0, loop: true, glutes: false };
+    let frames = [];
+    const build = () => {
+      frames = [];
+      const cells = [];
+      if (srcs.length > 1) srcs.forEach((im) => cells.push([im, 0, 0, im.width, im.height]));
+      else { const im = srcs[0], cw = Math.floor(im.width / V.cols), chh = Math.floor(im.height / V.rows); for (let r = 0; r < V.rows; r++) for (let c = 0; c < V.cols; c++) cells.push([im, c * cw, r * chh, cw, chh]); }
+      const W = Math.max(...cells.map((c) => c[3])), H = Math.max(...cells.map((c) => c[4])), k = Math.min(1, 512 / Math.max(W, H));
+      const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+      for (const [im, x, y, cw, chh] of cells.slice(0, M.LIM.imgs)) {
+        const c = el('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(im, x, y, cw, chh, (w - cw * k) / 2, h - chh * k, cw * k, chh * k);
+        if (V.tol > 0) { const d = g.getImageData(0, 0, w, h); removeBg(d, V.tol); g.putImageData(d, 0, 0); }
+        frames.push(c);
+      }
+      const n = frames.length, cols = Math.min(n, 6), tw = Math.min(90, 520 / cols), th = (tw * h) / w;
+      prev.width = cols * tw; prev.height = Math.ceil(n / cols) * th; const pg = prev.getContext('2d');
+      frames.forEach((c, i) => { pg.drawImage(c, (i % cols) * tw, Math.floor(i / cols) * th, tw, th); pg.strokeStyle = '#4b3780'; pg.strokeRect((i % cols) * tw, Math.floor(i / cols) * th, tw, th); });
+      prev.style.width = '100%'; prev.style.height = 'auto'; info.textContent = n + ' quadros de ' + w + '×' + h + ' px';
+    };
+    const info = el('small', 'muted');
+    const regrid = () => { clearTimeout(regrid.h); regrid.h = setTimeout(build, 120); };
+    b.append(prev, info);
+    if (srcs.length === 1) {
+      const r = el('div', 'row2');
+      r.append(numIn('colunas', V.cols, 1, (v) => { V.cols = Math.round(clamp(v, 1, 16)); regrid(); }, { min: 1, max: 16 }), numIn('linhas', V.rows, 1, (v) => { V.rows = Math.round(clamp(v, 1, 16)); regrid(); }, { min: 1, max: 16 }));
+      b.append(el('small', 'muted', 'Sprite sheet: diga quantas colunas e linhas de quadros tem a folha.'), r);
+    }
+    const lp = el('label', 'chk'), lc = el('input'); lc.type = 'checkbox'; lc.checked = true; lc.addEventListener('change', () => { V.loop = lc.checked; }); lp.append(lc, ' repetir');
+    const gl2 = el('label', 'chk'), gc = el('input'); gc.type = 'checkbox'; gc.addEventListener('change', () => { V.glutes = gc.checked; }); gl2.append(gc, ' 🍑 física nos glúteos');
+    b.append(slider('Recortar fundo (0 = não)', 0, 0, 60, 1, (v) => { V.tol = v; regrid(); }), slider('Quadros por segundo', V.fps, 1, 30, 1, (v) => { V.fps = v; }), lp, gl2,
+      btn('🎞️ Criar animação quadro a quadro', async () => {
+        if (!frames.length) return;
+        const w = frames[0].width, h = frames[0].height, assets = {}, imgs = [];
+        for (const c of frames) { const id = M.newId('q'); assets[id] = c.toDataURL('image/png'); imgs.push(id); }
+        const n = imgs.length, dur = n / V.fps, keys = imgs.map((_, i) => ({ t: Math.round((i / V.fps) * 1000) / 1000, f: i, e: 'step' }));
+        keys.push({ t: Math.round(dur * 1000) / 1000, f: V.loop ? 0 : n - 1, e: 'step' });
+        const bumps = V.glutes ? [[0.36, 0.58], [0.64, 0.58]].map(([x, y]) => ({ cx: x * w, cy: y * h, rx: 0.15 * w, ry: 0.17 * h, a: 0, f: 0.35, m: 1 })) : [];
+        await addChar({ id: 'fr', name: (files[0].name.replace(/\.[^.]+$/, '') || 'Quadros').slice(0, 40), assets, keepIdle: true,
+          parts: [{ id: 'quadros', name: 'quadros', imgs, x: -w / 2, y: -h, w, h, px: w / 2, py: h, parent: null, z: 0, vis: true, grid: bumps.length ? [12, 12] : [2, 2], sway: 0, bumps }],
+          clips: [{ name: 'Quadros', dur, loop: V.loop, tracks: { quadros: keys }, ev: [] }] });
+        P.clip = proj.clips.findIndex((c) => c.name === 'Quadros'); P.t = 0; $('#modal').hidden = true; setMode('test');
+        toast('Animação "Quadros" criada (' + n + ' quadros). Edite os tempos no 🎞️ Animar.');
+      }, null, 'wide'));
+    modal('🎞️ Quadro a quadro', b); build();
+  }
+
+  /* ---- recortar em peças: desenhe contornos na imagem ---- */
+  async function cutWizard(data, name) {
+    const im0 = await loadImg(data), k = Math.min(1, MAX_IMG / Math.max(im0.width, im0.height));
+    const W = Math.round(im0.width * k), H = Math.round(im0.height * k);
+    const base = el('canvas'); base.width = W; base.height = H; const bg2 = base.getContext('2d', { willReadFrequently: true }); bg2.drawImage(im0, 0, 0, W, H);
+    const V = { tol: 0, pad: 3, rest: true }; const pieces = []; let cur = [];
+    const b = el('div'); const cv = el('canvas', 'prev'); cv.width = W; cv.height = H; cv.style.touchAction = 'none'; cv.style.cursor = 'crosshair';
+    let src = base;
+    const applyTol = () => { const c = el('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(base, 0, 0); if (V.tol > 0) { const d = g.getImageData(0, 0, W, H); removeBg(d, V.tol); g.putImageData(d, 0, 0); } src = c; draw(); };
+    const COLS = ['#ff7ad0', '#7ad0ff', '#ffd166', '#7affb0', '#c59bff', '#ff9a7a'];
+    function draw() {
+      const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); g.drawImage(src, 0, 0);
+      const lw = Math.max(1.5, W / 300);
+      pieces.forEach((p, i) => { g.fillStyle = COLS[i % 6] + '44'; g.strokeStyle = COLS[i % 6]; g.lineWidth = lw; g.beginPath(); p.pts.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = '#fff'; g.font = `${Math.max(12, W / 40)}px sans-serif`; g.fillText(p.name, p.pts[0][0], p.pts[0][1]); });
+      if (cur.length) { g.strokeStyle = '#fff'; g.lineWidth = lw; g.setLineDash([lw * 3, lw * 2]); g.beginPath(); cur.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+        cur.forEach(([x, y]) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, lw * 2.5, 0, 6.283); g.fill(); }); }
+    }
+    cv.addEventListener('pointerdown', (e) => {
+      const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+      if (cur.length > 2 && Math.hypot(x - cur[0][0], y - cur[0][1]) < W / 40) return closePiece();
+      cur.push([x, y]); draw();
+    });
+    const nameIn = el('input'); nameIn.type = 'text'; nameIn.maxLength = 40; nameIn.placeholder = 'nome da peça (ex.: cabeça)';
+    const list = el('div', 'btns');
+    const renderList = () => { list.textContent = ''; pieces.forEach((p, i) => list.append(btn('🗑 ' + p.name, () => { pieces.splice(i, 1); renderList(); draw(); }, 'Apagar recorte'))); };
+    function closePiece() {
+      if (cur.length < 3) return toast('Marque pelo menos 3 pontos em volta da peça.');
+      if (pieces.length >= M.LIM.parts - 1) return toast('Peças demais.');
+      pieces.push({ name: (nameIn.value.replace(/[<>]/g, '').trim() || 'peça ' + (pieces.length + 1)).slice(0, 40), pts: cur }); cur = []; nameIn.value = ''; renderList(); draw();
+    }
+    const tools = el('div', 'btns');
+    tools.append(btn('✔ Fechar peça', closePiece), btn('↩ Ponto', () => { cur.pop(); draw(); }), btn('✖ Limpar', () => { cur = []; draw(); }));
+    const rc = el('label', 'chk'), rcb = el('input'); rcb.type = 'checkbox'; rcb.checked = true; rcb.addEventListener('change', () => { V.rest = rcb.checked; }); rc.append(rcb, ' o que sobrar vira a peça "corpo" (atrás)');
+    b.append(el('p', 'muted', 'Toque em volta de cada parte (cabeça, braço, coxa…) para desenhar o contorno. Toque no primeiro ponto ou em ✔ para fechar. Depois, no 🧩 Montar, ponha o pivô na junta e escolha o pai.'),
+      cv, nameIn, tools, list, slider('Recortar fundo (0 = não)', 0, 0, 60, 1, (v) => { V.tol = v; clearTimeout(applyTol.h); applyTol.h = setTimeout(applyTol, 120); }),
+      slider('Sobra nas bordas (px)', V.pad, 0, 20, 1, (v) => { V.pad = v; }), rc,
+      btn('✂️ Criar personagem com estas peças', async () => {
+        if (cur.length > 2) closePiece();
+        if (!pieces.length) return toast('Desenhe pelo menos uma peça.');
+        const assets = {}, parts = [], cut = (pts, pad, invert) => {
+          const m = el('canvas'); m.width = W; m.height = H; const g = m.getContext('2d', { willReadFrequently: true });
+          const path = () => { g.beginPath(); pts.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+          if (!invert) { path(); g.fillStyle = '#000'; g.fill(); if (pad) { g.lineWidth = pad * 2; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.stroke(); } g.globalCompositeOperation = 'source-in'; g.drawImage(src, 0, 0); }
+          else { g.drawImage(src, 0, 0); g.globalCompositeOperation = 'destination-out'; for (const p of pieces) { g.beginPath(); p.pts.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); } }
+          const d = g.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          if (x1 < 0) return null;
+          const w = x1 - x0 + 1, h = y1 - y0 + 1, o = el('canvas'); o.width = w; o.height = h; o.getContext('2d').drawImage(m, x0, y0, w, h, 0, 0, w, h);
+          return { data: o.toDataURL('image/png'), x: x0 - W / 2, y: y0 - H, w, h };
+        };
+        const add = (nm, r, z) => { if (!r) return; const id = M.newId('k'); assets[id] = r.data; parts.push({ id: M.newId('p'), name: nm, imgs: [id], x: r.x, y: r.y, w: r.w, h: r.h, px: r.w / 2, py: Math.min(r.h, r.w) * 0.3, parent: null, z, vis: true, grid: [6, 6], sway: 0, bumps: [] }); };
+        if (V.rest) add('corpo', cut(null, 0, true), 0);
+        pieces.forEach((p, i) => add(p.name, cut(p.pts, V.pad, false), i + 1));
+        if (V.rest && parts.length > 1 && parts[0].name === 'corpo') for (const q of parts.slice(1)) q.parent = parts[0].id;
+        await addChar({ id: 'cut', name: (name || 'Recortado').slice(0, 40), assets, parts, clips: [], keepIdle: true });
+        $('#modal').hidden = true; setMode('rig'); toast('Peças criadas! Ponha o pivô (◎) em cada junta e anime no 🎞️ Animar.');
+      }, null, 'wide'));
+    modal('✂️ Recortar em peças', b); draw();
+  }
+
   /* ===================== teclado ===================== */
   window.addEventListener('keydown', (e) => {
     if (e.target.matches('input, select, textarea')) return;
@@ -2222,7 +2471,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
   });
 
   /* ===================== laço ===================== */
-  function refresh() { renderTools(); renderClips(); renderFxSel(); renderInsp(); renderTest(); hint(); ED.tlDirty = true; $('#tPlay').textContent = P.playing ? '⏸' : '▶'; }
+  function refresh() { renderTools(); renderClips(); renderFxSel(); renderSndSel(); renderInsp(); renderTest(); hint(); ED.tlDirty = true; $('#tPlay').textContent = P.playing ? '⏸' : '▶'; }
   let lastT = performance.now(), lastInspT = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
