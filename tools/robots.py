@@ -33,6 +33,11 @@ POSES = {
     "rb_cristal": dict(src="r20.png", glutes=[(330, 440, 140, 130), (560, 450, 140, 130)], head=(140, 20, 340, 230)),
     "rb_iris": dict(src="r21.png", glutes=[(420, 440, 140, 130), (600, 350, 120, 110)], head=(110, 100, 300, 280)),
     "rb_coral": dict(src="r22.png", glutes=[(380, 300, 140, 130), (570, 300, 110, 120)], head=(60, 30, 220, 220)),
+    "rb_sombra": dict(src="r24.png", warps=[("chest", 320, 390, 80, 70), ("chest", 440, 390, 80, 70),
+                                           ("thigh_l", 230, 620, 170, 120), ("thigh_r", 530, 620, 170, 120)], head=(290, 150, 520, 300)),
+    "rb_sol1": dict(src="r25.png", glutes=[(300, 440, 100, 110)], warps=[("chest", 650, 460, 80, 70)], head=(540, 130, 720, 330)),
+    # desmaiada: sem física de toque; tocar só ajuda ela a acordar
+    "rb_sol2": dict(src="r26.png", ko=True, head=(200, 80, 420, 260)),
     "rb_lavanda": dict(src="r23.png", glutes=[(240, 470, 170, 150), (480, 460, 180, 150)], head=(210, 40, 400, 240)),
 }
 SIZE = 252  # largura do mundo do jogo: a imagem ocupa a largura toda
@@ -69,6 +74,6 @@ def build():
             out[name] = dict(parts=[dict(name=name, z=0, parent=None, x=round(x0), y=round(y0), w=SIZE, h=SIZE,
                                          u=0, v=0, grid=[10, 10], warps=warps,
                                          pivot=[x0 + SIZE / 2, y0 + SIZE])],
-                             head=[(hx0 + hx1) / 2, hy0], zones=dict(head=[hx0, hy0, hx1, hy1]), tex=name)
+                             head=[(hx0 + hx1) / 2, hy0], zones=dict(head=[hx0, hy0, hx1, hy1]), tex=name, ko=bool(p.get("ko")))
         return out
     return imgs, views

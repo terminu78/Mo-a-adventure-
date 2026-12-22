@@ -768,7 +768,8 @@
      175.34
     ]
    },
-   "tex": "rb_ametista"
+   "tex": "rb_ametista",
+   "ko": false
   },
   "rb_prata": {
    "parts": [
@@ -820,7 +821,8 @@
      181.91
     ]
    },
-   "tex": "rb_prata"
+   "tex": "rb_prata",
+   "ko": false
   },
   "rb_neon": {
    "parts": [
@@ -872,7 +874,8 @@
      178.62
     ]
    },
-   "tex": "rb_neon"
+   "tex": "rb_neon",
+   "ko": false
   },
   "rb_lilas": {
    "parts": [
@@ -931,7 +934,8 @@
      198.31
     ]
    },
-   "tex": "rb_lilas"
+   "tex": "rb_lilas",
+   "ko": false
   },
   "rb_jade": {
    "parts": [
@@ -983,7 +987,8 @@
      185.19
     ]
    },
-   "tex": "rb_jade"
+   "tex": "rb_jade",
+   "ko": false
   },
   "rb_esm1": {
    "parts": [
@@ -1035,7 +1040,8 @@
      204.88
     ]
    },
-   "tex": "rb_esm1"
+   "tex": "rb_esm1",
+   "ko": false
   },
   "rb_esm2": {
    "parts": [
@@ -1087,7 +1093,8 @@
      191.75
     ]
    },
-   "tex": "rb_esm2"
+   "tex": "rb_esm2",
+   "ko": false
   },
   "rb_esm3": {
    "parts": [
@@ -1139,7 +1146,8 @@
      181.91
     ]
    },
-   "tex": "rb_esm3"
+   "tex": "rb_esm3",
+   "ko": false
   },
   "rb_esm4": {
    "parts": [
@@ -1191,7 +1199,8 @@
      181.91
     ]
    },
-   "tex": "rb_esm4"
+   "tex": "rb_esm4",
+   "ko": false
   },
   "rb_esm5": {
    "parts": [
@@ -1243,7 +1252,8 @@
      185.19
     ]
    },
-   "tex": "rb_esm5"
+   "tex": "rb_esm5",
+   "ko": false
   },
   "rb_esm6": {
    "parts": [
@@ -1295,7 +1305,8 @@
      201.59
     ]
    },
-   "tex": "rb_esm6"
+   "tex": "rb_esm6",
+   "ko": false
   },
   "rb_esm7": {
    "parts": [
@@ -1347,7 +1358,8 @@
      168.78
     ]
    },
-   "tex": "rb_esm7"
+   "tex": "rb_esm7",
+   "ko": false
   },
   "rb_esm8": {
    "parts": [
@@ -1399,7 +1411,8 @@
      178.62
     ]
    },
-   "tex": "rb_esm8"
+   "tex": "rb_esm8",
+   "ko": false
   },
   "rb_rubi": {
    "parts": [
@@ -1465,7 +1478,8 @@
      178.62
     ]
    },
-   "tex": "rb_rubi"
+   "tex": "rb_rubi",
+   "ko": false
   },
   "rb_noturna": {
    "parts": [
@@ -1531,7 +1545,8 @@
      181.91
     ]
    },
-   "tex": "rb_noturna"
+   "tex": "rb_noturna",
+   "ko": false
   },
   "rb_onix": {
    "parts": [
@@ -1583,7 +1598,8 @@
      198.31
     ]
    },
-   "tex": "rb_onix"
+   "tex": "rb_onix",
+   "ko": false
   },
   "rb_ametrina": {
    "parts": [
@@ -1635,7 +1651,8 @@
      198.31
     ]
    },
-   "tex": "rb_ametrina"
+   "tex": "rb_ametrina",
+   "ko": false
   },
   "rb_uva": {
    "parts": [
@@ -1687,7 +1704,8 @@
      181.91
     ]
    },
-   "tex": "rb_uva"
+   "tex": "rb_uva",
+   "ko": false
   },
   "rb_porcelana": {
    "parts": [
@@ -1739,7 +1757,8 @@
      185.19
     ]
    },
-   "tex": "rb_porcelana"
+   "tex": "rb_porcelana",
+   "ko": false
   },
   "rb_cristal": {
    "parts": [
@@ -1791,7 +1810,8 @@
      188.47
     ]
    },
-   "tex": "rb_cristal"
+   "tex": "rb_cristal",
+   "ko": false
   },
   "rb_iris": {
    "parts": [
@@ -1843,7 +1863,8 @@
      204.88
     ]
    },
-   "tex": "rb_iris"
+   "tex": "rb_iris",
+   "ko": false
   },
   "rb_coral": {
    "parts": [
@@ -1895,7 +1916,166 @@
      185.19
     ]
    },
-   "tex": "rb_coral"
+   "tex": "rb_coral",
+   "ko": false
+  },
+  "rb_sombra": {
+   "parts": [
+    {
+     "name": "rb_sombra",
+     "z": 0,
+     "parent": null,
+     "x": 0,
+     "y": 113,
+     "w": 252,
+     "h": 252,
+     "u": 0,
+     "v": 0,
+     "grid": [
+      10,
+      10
+     ],
+     "warps": [
+      {
+       "key": "chest",
+       "cx": 105.0,
+       "cy": 240.97,
+       "rx": 26.25,
+       "ry": 22.96875
+      },
+      {
+       "key": "chest",
+       "cx": 144.38,
+       "cy": 240.97,
+       "rx": 26.25,
+       "ry": 22.96875
+      },
+      {
+       "key": "thigh_l",
+       "cx": 75.47,
+       "cy": 316.44,
+       "rx": 55.78125,
+       "ry": 39.375
+      },
+      {
+       "key": "thigh_r",
+       "cx": 173.91,
+       "cy": 316.44,
+       "rx": 55.78125,
+       "ry": 39.375
+      }
+     ],
+     "pivot": [
+      126.0,
+      365
+     ]
+    }
+   ],
+   "head": [
+    132.89,
+    162.22
+   ],
+   "zones": {
+    "head": [
+     95.16,
+     162.22,
+     170.62,
+     211.44
+    ]
+   },
+   "tex": "rb_sombra",
+   "ko": false
+  },
+  "rb_sol1": {
+   "parts": [
+    {
+     "name": "rb_sol1",
+     "z": 0,
+     "parent": null,
+     "x": 0,
+     "y": 113,
+     "w": 252,
+     "h": 252,
+     "u": 0,
+     "v": 0,
+     "grid": [
+      10,
+      10
+     ],
+     "warps": [
+      {
+       "key": "chest",
+       "cx": 213.28,
+       "cy": 263.94,
+       "rx": 26.25,
+       "ry": 22.96875
+      },
+      {
+       "key": "glute_l",
+       "cx": 98.44,
+       "cy": 257.38,
+       "rx": 32.8125,
+       "ry": 36.09375
+      }
+     ],
+     "pivot": [
+      126.0,
+      365
+     ]
+    }
+   ],
+   "head": [
+    206.72,
+    155.66
+   ],
+   "zones": {
+    "head": [
+     177.19,
+     155.66,
+     236.25,
+     221.28
+    ]
+   },
+   "tex": "rb_sol1",
+   "ko": false
+  },
+  "rb_sol2": {
+   "parts": [
+    {
+     "name": "rb_sol2",
+     "z": 0,
+     "parent": null,
+     "x": 0,
+     "y": 113,
+     "w": 252,
+     "h": 252,
+     "u": 0,
+     "v": 0,
+     "grid": [
+      10,
+      10
+     ],
+     "warps": [],
+     "pivot": [
+      126.0,
+      365
+     ]
+    }
+   ],
+   "head": [
+    101.715,
+    139.25
+   ],
+   "zones": {
+    "head": [
+     65.62,
+     139.25,
+     137.81,
+     198.31
+    ]
+   },
+   "tex": "rb_sol2",
+   "ko": true
   },
   "rb_lavanda": {
    "parts": [
@@ -1947,7 +2127,8 @@
      191.75
     ]
    },
-   "tex": "rb_lavanda"
+   "tex": "rb_lavanda",
+   "ko": false
   },
   "sit": {
    "parts": [

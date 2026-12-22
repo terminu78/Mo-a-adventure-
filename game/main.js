@@ -950,7 +950,7 @@
     setView(r.poses[0]); setRoom('robot');
     $('#name').textContent = r.name;
     rbPose.hidden = r.poses.length < 2;
-    say('robotHello', true);
+    R.help = 0; rsay('robotHello', true);
   }
   function exitRobot() {
     if (R.mode !== 'robot') return;
@@ -960,19 +960,30 @@
   rbPose.addEventListener('pointerdown', (e) => e.stopPropagation());
   rbPose.addEventListener('click', () => {
     const r = R.robot && D.robots.find((x) => x.id === R.robot.id); if (!r) return;
-    R.robot.pose = (R.robot.pose + 1) % r.poses.length; setView(r.poses[R.robot.pose]); SFX.play('ui'); say('robotPose');
+    R.robot.pose = (R.robot.pose + 1) % r.poses.length; setView(r.poses[R.robot.pose]); SFX.play('ui'); R.help = 0; rsay(curView().ko ? 'koHelp' : 'robotPose');
   });
   $('#rbBack').addEventListener('pointerdown', (e) => e.stopPropagation());
   $('#rbBack').addEventListener('click', () => { exitRobot(); say('hello', true); });
   // toque no robô: sem afetar a afeição/bondade da Nyx
+  // fala da robô/garota atual (voice 'girl' troca as falas robóticas por humanas)
+  function rsay(key, force) {
+    const r = R.robot && D.robots.find((x) => x.id === R.robot.id);
+    say(r && r.voice === 'girl' && key.startsWith('robot') ? 'girl' + key.slice(5) : key, force);
+  }
   function robotTouch(zone, f) {
-    if (zone === 'head') { SP.hair.kick(60, 0); burst('heart', 2); SFX.play('pat'); return say('robotPat'); }
+    if (curView().ko) { // desmaiada: tocar só ajuda a acordar (sem física, sem tapa)
+      R.help++; burst('heart', 1); SFX.play('tap');
+      if (R.help >= 4) { R.help = 0; R.robot.pose = 0; setView(D.robots.find((x) => x.id === R.robot.id).poses[0]); say('koWake', true); SFX.play('coin'); }
+      else say('koHelp');
+      return;
+    }
+    if (zone === 'head') { SP.hair.kick(60, 0); burst('heart', 2); SFX.play('pat'); return rsay('robotPat'); }
     if (JIGGLE[zone]) {
       R.spam += f || 0.3;
-      if (R.spam > 6) { burst('anger', 1); return say('robotSpam', true); }
-      return say(zone === 'chest' ? 'robotSqueeze' : f > 0.7 ? 'robotSlapHard' : 'robotSlap', true);
+      if (R.spam > 6) { burst('anger', 1); return rsay('robotSpam', true); }
+      return rsay(zone === 'chest' ? 'robotSqueeze' : f > 0.7 ? 'robotSlapHard' : 'robotSlap', true);
     }
-    SFX.play('tap'); say('robotTap');
+    SFX.play('tap'); rsay('robotTap');
   }
   // moldura de holograma ao redor da imagem do robô
   function drawRobotFrame() {
@@ -1942,7 +1953,10 @@
     ctx.clearRect(0, 0, fx.width, fx.height);
     if (GAME) { GAME.update(dt); if (GAME) GAME.drawBack(); }
     else if (R.mode === 'sala' && R.view === 'sit') { salaStep(dt); drawSala(); }
-    else if (R.mode === 'robot' && R.view.startsWith('rb_')) drawRobotFrame();
+    else if (R.mode === 'robot' && R.view.startsWith('rb_')) {
+      drawRobotFrame();
+      if (curView().ko && Math.random() < dt * 2) { const h = headPoint(); const c = worldToCss(h.x, h.y); spawn('dizzy', c.x + (Math.random() - 0.5) * 40, c.y, (Math.random() - 0.5) * 30, -15, 1); }
+    }
     if (S.sleeping && Math.random() < dt * 0.8) { const c = worldToCss(RIG.world[0] * 0.3, RIG.world[1] - 80); spawn('z', c.x, c.y, 10, -30, 2); }
     if (R.view === 'fallen' && Math.random() < dt * 2) { const h = headPoint(); const c = worldToCss(h.x, h.y); spawn('dizzy', c.x + (Math.random() - 0.5) * 40, c.y, (Math.random() - 0.5) * 30, -15, 1); }
     if (R.mode === 'bath' && Math.random() < dt * 25) spawn('drop', Math.random() * SW, -10, 0, 260 + Math.random() * 80, 2.5);
