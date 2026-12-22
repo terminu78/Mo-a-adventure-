@@ -36,7 +36,7 @@ window.MoaLab = function createLab(api) {
   }
   let lastEarn = 0;
   function earn(n) {
-    if (!cur || cur.kind !== 'robot') return;
+    if (!cur || cur.kind !== 'robot' || st.fam) return;
     const now = performance.now() / 1000;
     if (now - lastEarn < L.earnGap || LS.earned >= L.earnCap) return;
     lastEarn = now; const g = Math.min(n, L.earnCap - LS.earned);
@@ -173,7 +173,7 @@ window.MoaLab = function createLab(api) {
   // cur: { kind: 'robot'|'import', id, name, cfg, iw, ih, canvas (imagem já recortada), alpha, trial, rec (import) }
   let cur = null, active = false, mode = 'hub';
   const st = { // estado da física e das interações
-    firm: 0.4, sil: true, hide: false, deep: false, invis: false, climax: 0, climaxCd: 0, deepPh: 0, invT: 0, hump: 0, grind: false, twerk: false, ph: 0, humpT: 0, glow: 0, gray: 0, off: false,
+    firm: 0.4, sil: true, hide: false, fam: false, deep: false, invis: false, climax: 0, climaxCd: 0, deepPh: 0, invT: 0, hump: 0, grind: false, twerk: false, ph: 0, humpT: 0, glow: 0, gray: 0, off: false,
     body: { x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, kx: 0, ky: 0, kr: 0, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0 },
     springs: [], dents: [], marks: [], parts: [], anim: null, lowSaid: false, t: 0,
   };
@@ -260,7 +260,7 @@ window.MoaLab = function createLab(api) {
     const b = st.body; Object.assign(b, { x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, kx: 0, ky: 0, kr: 0, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0 });
     st.springs.forEach((s) => Object.assign(s, { x: 0, y: 0, vx: 0, vy: 0, s: 0, vs: 0, tx: null, ty: 0, ts: 0 }));
     st.dents = []; st.marks = []; st.parts = []; st.hump = 0; st.grind = false; st.twerk = false; st.anim = null; st.glow = 0;
-    st.deep = false; st.invis = false; st.climax = 0; st.climaxCd = 0; st.deepPh = 0; st.invT = 0;
+    st.fam = false; st.deep = false; st.invis = false; st.climax = 0; st.climaxCd = 0; st.deepPh = 0; st.invT = 0;
   }
   async function loadImage(url) {
     const img = new Image();
@@ -282,10 +282,14 @@ window.MoaLab = function createLab(api) {
     startPlay(bmp);
     if (manual) enterManual();
   }
-  async function openNyx() { // modo Fuckable Ass: imagem própria, sem bateria nem créditos
-    if (!nyx) { toast('Imagem do modo não encontrada.'); return false; }
-    const img = await loadImage(nyx.url);
-    cur = { kind: 'nyx', id: 'nyx', name: 'Nyx 🍑', iw: img.width, ih: img.height, cfg: cleanCfg(null, Object.assign({ bg: 0 }, nyx.cfg)) };
+  async function openNyx(friend) { // modo Fuckable Ass: imagem própria, sem bateria nem créditos
+    let img, def, kind = 'nyx', name = 'Nyx 🍑', id = 'nyx';
+    if (friend) { img = friend.img; def = friend.cfg; kind = 'friend'; name = friend.name + ' 🍑'; id = friend.id; }
+    else {
+      if (!nyx) { toast('Imagem do modo não encontrada.'); return false; }
+      img = await loadImage(nyx.url); def = nyx.cfg;
+    }
+    cur = { kind, id, name, iw: img.width, ih: img.height, cfg: cleanCfg(null, Object.assign({ bg: 0 }, def)) };
     startPlay(img); st.hide = true; st.sil = false; playBar();
     pLabel(); // neste modo o 👤 escolhe cilindro, corpo ou brinquedo
     say('fam_start'); return true;
@@ -313,7 +317,7 @@ window.MoaLab = function createLab(api) {
     if (cur.trial) cur.bat = v; else LS.bat[cur.id] = v;
   }
   function drain(n) {
-    if (!cur || cur.kind !== 'robot' || st.off) return;
+    if (!cur || cur.kind !== 'robot' || st.off || st.fam) return; // no Fuckable Ass é infinito
     const v = batteryOf() - n; setBattery(v);
     if (v < 15 && !st.lowSaid) { st.lowSaid = true; say('lab_low'); }
     if (v <= 0) powerOff();
@@ -472,7 +476,9 @@ window.MoaLab = function createLab(api) {
     for (const dn of st.dents) dn.k += (dn.tk - dn.k) * Math.min(1, dt * 8);
     st.dents = st.dents.filter((d) => d.tk > 0 || d.k > 0.01);
   }
-  const isNyx = () => cur && cur.kind === 'nyx';
+  // modo Fuckable Ass: Nyx e amigas (abertas direto) ou robô comprada/importada com o 🍑 ligado
+  const direct = () => cur && (cur.kind === 'nyx' || cur.kind === 'friend');
+  const isNyx = () => !!cur && (direct() || st.fam);
   const periods = () => (isNyx() ? F.periods : L.humpPeriod);
   /* ---- modo Fuckable Ass: empurrão fundo, invisível e clímax ---- */
   function famStep(dt) {
@@ -836,11 +842,11 @@ window.MoaLab = function createLab(api) {
     if (crTxt) crTxt.data = ' ' + LS.cr; else topCr.textContent = '💠 ' + LS.cr;
     if (!cur || mode === 'hub') { topName.textContent = 'Casa Mágica'; topBat.textContent = '🔋×' + LS.cells; return; }
     topName.textContent = cur.name + (cur.trial ? ' (teste)' : '');
-    topBat.textContent = cur.kind === 'robot' ? '🔋 ' + Math.ceil(batteryOf()) + '%' : cur.kind === 'nyx' ? '♾️' : '🖼️';
+    topBat.textContent = isNyx() ? '♾️' : cur.kind === 'robot' ? '🔋 ' + Math.ceil(batteryOf()) + '%' : '🖼️';
   }
   function setMode(m) {
     mode = m;
-    root.className = (m === 'hub' ? 'hub' : 'play') + (cur && cur.kind === 'nyx' && m !== 'hub' ? ' fam' : '');
+    root.className = (m === 'hub' ? 'hub' : 'play') + (isNyx() && m !== 'hub' ? ' fam' : '');
     hub.hidden = m !== 'hub'; bar.hidden = m !== 'play'; man.hidden = m !== 'manual';
     glc.hidden = m === 'hub'; backc.hidden = m === 'hub'; bubble.hidden = true; zoomBox.hidden = m === 'hub';
     if (m === 'hub') { cur = null; drag = null; edit = null; }
@@ -866,6 +872,7 @@ window.MoaLab = function createLab(api) {
       btn(vis, () => { if (st.hide) { st.hide = false; st.sil = true; } else if (st.sil) st.sil = false; else st.hide = true; playBar(); }, st.hide ? 'on' : ''),
       btn('💥 Clímax', () => climax(), st.climax > 0 ? 'on' : ''),
     );
+    if (!direct()) r2.append(btn('↩ Normal', () => famToggle(false)));
     bar.append(r1, r2); topLine();
   }
   function playBar() {
@@ -889,6 +896,10 @@ window.MoaLab = function createLab(api) {
       btn('🔋', () => batteryPanel()),
       btn('🔧', () => enterManual()),
     );
+    // Fuckable Ass para robô comprada e imagem importada (as de teste não)
+    if ((cur.kind === 'robot' && !cur.trial && LS.own.includes(cur.id)) || cur.kind === 'import') {
+      r2.append(btn('🍑', () => famToggle(true), S.level >= F.level ? 'famgo' : 'famgo locked'));
+    }
     bar.append(r1, r2);
     bar.querySelectorAll('.dis').forEach((b) => { b.disabled = off; });
     topLine();
@@ -1052,7 +1063,8 @@ window.MoaLab = function createLab(api) {
   $('#labexit').addEventListener('click', (e) => {
     e.stopPropagation(); SFX.play('ui');
     if (mode === 'manual') { setMode('play'); playBar(); layout(); return; }
-    if (mode === 'play' && isNyx()) { close(); return; }
+    if (mode === 'play' && direct()) { close(); return; }
+    if (mode === 'play' && st.fam) { famToggle(false); return; }
     if (mode === 'play') { save(); setMode('hub'); return; }
     close();
   });
@@ -1065,10 +1077,17 @@ window.MoaLab = function createLab(api) {
     if (dailyCheck()) toast(`Bônus do dia: 💠 +${L.dailyBonus}`);
     topLine();
   }
-  function close() { const fromNyx = isNyx(); cur = null; pLabel(); save(); active = false; root.hidden = true; panel.hidden = true; setMode('hub'); onExit(fromNyx); }
-  async function openFam() { // entra direto no modo (sem o hub da Casa Mágica)
+  function close() { const fromNyx = direct() ? cur.kind : ''; cur = null; pLabel(); save(); active = false; root.hidden = true; panel.hidden = true; setMode('hub'); onExit(fromNyx); }
+  async function openFam(friend) { // entra direto no modo (sem o hub da Casa Mágica); friend = {id,name,img,cfg}
     active = true; root.hidden = false; root.classList.add('fam');
-    if (!(await openNyx())) close();
+    if (!(await openNyx(friend))) close();
+  }
+  function famToggle(on) { // robô comprada / importada: liga e desliga o modo na própria cena
+    if (on && S.level < F.level) { toast(`Fuckable Ass libera no ❤ Nv ${F.level}`); return; }
+    st.fam = on; st.hump = 0; st.grind = false; st.twerk = false; st.deep = false; st.invis = false; st.climax = 0; st.glow = 0;
+    st.springs.forEach((s) => { s.ts = 0; s.tx = null; });
+    if (on) { st.off = false; st.gray = 0; st.hide = true; st.sil = false; say('fam_start'); } else { st.off = batteryOf() <= 0; st.hide = false; st.sil = true; }
+    root.classList.toggle('fam', on); pLabel(); playBar();
   }
   let topT = 0;
   function frame(dt) {

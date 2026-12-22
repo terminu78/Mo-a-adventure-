@@ -2062,9 +2062,11 @@
     if (LAB) return true;
     if (!window.MoaLab || !ASSETS.robos) { toast('Casa Mágica indisponível.'); return false; }
     LAB = window.MoaLab({ S, D, save, SFX, toast, clamp, assets: ASSETS.robos, icons: { el: iconEl, draw: drawIcon }, nyx: ASSETS.nyxBack, toyImg: TOY,
-      onExit: (fromFam) => {
-        document.body.classList.remove('inlab'); $('#actions').hidden = false;
-        if (fromFam) { setRoom('room'); setView('front'); say('cheer', true); } else openMap();
+      onExit: (kind) => {
+        document.body.classList.remove('inlab');
+        if (kind === 'friend') { const back = friendBack; friendBack = null; if (back) back(); return; } // volta à casa dela
+        $('#actions').hidden = false;
+        if (kind === 'nyx') { setRoom('room'); setView('front'); say('cheer', true); } else openMap();
       } });
     return true;
   }
@@ -2073,6 +2075,51 @@
     exitSala(); tray.hidden = true; bubble.hidden = true; $('#actions').hidden = true;
     document.body.classList.add('inlab'); LAB.open();
   }
+  /* ---- amigas no Fuckable Ass: foto da vista de costas (o próprio modelo delas) vira a imagem do modo ---- */
+  let friendBack = null;
+  function snapFriend(viewName) {
+    const keep = R.view;
+    setView(viewName); camReset(); poseMatrices(); writeVertices(); draw();
+    const W = canvas.width, H = canvas.height, k = W / RIG.world[0];
+    const full = document.createElement('canvas'); full.width = W; full.height = H;
+    const g = full.getContext('2d', { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
+    const a = g.getImageData(0, 0, W, H).data;
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (a[(y * W + x) * 4 + 3] > 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const bumps = [];
+    for (const p of curView().parts) for (const w of p.warps) {
+      if (!w.cx || (w.key !== 'glute_l' && w.key !== 'glute_r')) continue;
+      apply(p.M, w.cx, w.cy, tmp, 0);
+      bumps.push({ x: tmp[0] * k, y: tmp[1] * k, rx: w.rx * k * 1.1, ry: w.ry * k * 1.1 });
+    }
+    const h = headPoint(); const head = [h.x * k, (h.y + 14) * k];
+    setView(keep);
+    if (!bumps.length || x1 <= x0) return null;
+    x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(W - 1, x1 + 4); y1 = Math.min(H - 1, y1 + 4);
+    const iw = x1 - x0, ih = y1 - y0, img = document.createElement('canvas'); img.width = iw; img.height = ih;
+    img.getContext('2d').drawImage(full, x0, y0, iw, ih, 0, 0, iw, ih);
+    const nx = (x) => (x - x0) / iw, ny = (y) => (y - y0) / ih;
+    const bx0 = Math.min(...bumps.map((b) => b.x - b.rx)), bx1 = Math.max(...bumps.map((b) => b.x + b.rx));
+    const by0 = Math.min(...bumps.map((b) => b.y - b.ry));
+    const midX = bumps.reduce((s, b) => s + b.x, 0) / bumps.length, lowY = Math.max(...bumps.map((b) => b.y + b.ry * 0.55));
+    const m = (bx1 - bx0) * 0.25; // a área visível pega bunda e pernas; tronco, braços e cabeça ficam de fora
+    const cfg = {
+      poly: [[nx(bx0 - m), ny(by0 - 4)], [nx(bx1 + m), ny(by0 - 4)], [nx(bx1 + m), 1], [nx(bx0 - m), 1]].map(([x, y]) => [clamp(x, 0, 1), clamp(y, 0, 1)]),
+      bumps: bumps.map((b) => ({ x: nx(b.x), y: ny(b.y), rx: b.rx / iw, ry: b.ry / ih, a: 0 })),
+      head: [clamp(nx(head[0]), 0, 1), clamp(ny(head[1]), 0, 1)], slot: [nx(midX), ny(lowY)],
+    };
+    return { img, cfg };
+  }
+  function friendFam(viewName, id, name, back) {
+    if (S.level < D.fam.level || !makeLab()) return;
+    const snap = snapFriend(viewName);
+    if (!snap) return toast('Não deu para montar a cena dela.');
+    friendBack = back; panel.hidden = true; bubble.hidden = true;
+    document.body.classList.add('inlab'); LAB.openFam({ id, name, img: snap.img, cfg: snap.cfg });
+  }
+  const famBtn = (ok, label, fn) => (S.level < D.fam.level ? [`🔒 Fuckable Ass — Nv ${D.fam.level}`, () => {}, 'good', true]
+    : !ok ? [`🔒 Fuckable Ass — ${label}`, () => {}, 'good', true] : ['🍑 Fuckable Ass', fn, 'good']);
+
   // modo Fuckable Ass (Interagir, Nv 6): roda no motor de física da Casa Mágica, sem limite
   function enterFam() {
     if (S.level < D.fam.level || !makeLab()) return;
@@ -2124,6 +2171,7 @@
     showPanel('Casa da Clarise', [`🪙 ${S.clarPts} pontos · recorde ${S.clarBest}`], [
       ['🍽️ Louça (minigame)', dareMenu, 'good'],
       ['🛒 Loja de upgrades', () => shopMenu(houseMenu)],
+      famBtn(S.clarWon, 'vença a louça 1x', () => friendFam('clarise_pe', 'clarise', 'Clarise', houseMenu)),
       ['🗺️ Voltar ao mapa', () => { leaveClarise(); openMap(); }, 'ghost'],
     ]);
   }
@@ -2574,6 +2622,7 @@
     showPanel('Casa da Camila', [S.camFriend ? '💜 Amiga · recorde ' + S.camBest : '"Quero te agradecer... do meu jeito~"'], [
       ['🎭 Atrás da cortina', () => showPanel('Camila', [D.lines.m_invite[0], 'Ela pode pedir calma ou óleo a qualquer momento: respeite o pedido dela.'],
         [['Quero! 😊', () => { GAME = curtainGame(); }, 'good'], ['Agora não', camMenu, 'ghost']]), 'good'],
+      famBtn(S.camFriend, 'fique amigo dela', () => friendFam('camila_cortina', 'camila', 'Camila', () => { setView('camila_pe'); camMenu(); })),
       ['🗺️ Voltar ao mapa', () => { leavePlace(); openMap(); }, 'ghost'],
     ]);
   }
