@@ -35,7 +35,7 @@ def main():
     rig = json.loads((ROOT / 'assets' / 'rig.json').read_text())
     atlas = base64.b64encode((ROOT / 'assets' / 'atlas.png').read_bytes()).decode()
     # Dados viram JSON (sem </script> possível dentro: '<' é escapado)
-    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas, 'robos': robos, 'nyxBack': nyx_back, 'iconsUrl': b64('icons.png')}).replace('<', '\\u003c')
+    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas, 'robos': robos, 'nyxBack': nyx_back, 'iconsUrl': b64('icons.png'), 'toyUrl': b64('toy.png')}).replace('<', '\\u003c')
     assets_js = 'window.MOA_ASSETS=' + assets + ';'
 
     scripts = [assets_js, data_js, partner_js, lab_js, main_js]

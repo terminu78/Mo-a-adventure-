@@ -108,7 +108,7 @@ button span { display: block; font-size: 20px; }
 #stage.sala { background:
   linear-gradient(#0000 72%, #4a2a2e 72%, #5e3a36 100%),
   repeating-linear-gradient(90deg, #3a2040 0 30px, #42264a 30px 60px); }
-#salabar { position: absolute; z-index: 3; top: 8px; right: 8px; }
+#salabar { position: absolute; z-index: 3; top: 8px; right: 8px; display: flex; gap: 6px; }
 #salabar button { font-size: 13px; padding: 6px 10px; }
 #actions button span { font-size: 18px; }
 
@@ -244,3 +244,6 @@ button span { display: block; font-size: 20px; }
 #labcr .ico { width: 1.1em; height: 1.1em; }
 #lab.fam #labcr { display: none; }
 #lab.fam { background: radial-gradient(ellipse at 50% 45%, #3a1f5c 0%, #160d2a 70%); }
+#zoombox { position: absolute; z-index: 3; right: 6px; top: 50%; transform: translateY(-50%); display: grid; gap: 4px; opacity: 0.85; }
+#zoombox button { width: 34px; height: 32px; padding: 0; font-size: 16px; background: #2c2552cc; }
+#zoombox[hidden] { display: none; }

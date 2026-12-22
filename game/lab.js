@@ -7,7 +7,7 @@
  */
 'use strict';
 window.MoaLab = function createLab(api) {
-  const { S, D, save, SFX, toast, clamp, assets, onExit, icons, nyx } = api;
+  const { S, D, save, SFX, toast, clamp, assets, onExit, icons, nyx, toyImg } = api;
   const F = D.fam;
   const L = D.lab;
   const $ = (s) => document.querySelector(s);
@@ -287,7 +287,7 @@ window.MoaLab = function createLab(api) {
     const img = await loadImage(nyx.url);
     cur = { kind: 'nyx', id: 'nyx', name: 'Nyx 🍑', iw: img.width, ih: img.height, cfg: cleanCfg(null, Object.assign({ bg: 0 }, nyx.cfg)) };
     startPlay(img); st.hide = true; st.sil = false; playBar();
-    if (!S.partner) { S.partner = 2; pLabel(); } // neste modo o parceiro aparece (troque no 👤)
+    pLabel(); // neste modo o 👤 escolhe cilindro, corpo ou brinquedo
     say('fam_start'); return true;
   }
   function startPlay(src) {
@@ -557,7 +557,7 @@ window.MoaLab = function createLab(api) {
   // parceiro (👤): silhueta na frente, cilindro atrás (a ponta some no corpo); segue o hump/encoxada
   function drawPartner(dt) {
     bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.clearRect(0, 0, view.W, view.H);
-    if (!PT || !S.partner || st.off || !P.bumps.length || st.invis) return;
+    if (!PT || !(S.partner || isNyx()) || st.off || !P.bumps.length || st.invis) return;
     if (st.deep) PS.d = Math.pow(Math.sin(st.deepPh * Math.PI), 2);
     else if (st.hump > 0) PS.d = Math.pow(clamp(1 - st.humpT / periods()[st.hump - 1], 0, 1), 2);
     else if (st.grind) PS.d = 0.8 + 0.2 * Math.sin(st.t * 2.4);
@@ -568,8 +568,9 @@ window.MoaLab = function createLab(api) {
     }
     if (isNyx()) { // vista de trás: vem do lado do jogador até a entrada (slot)
       deform(P.slot[0], P.slot[1], 1, out2); const [ex, ey] = toScreen(out2[0], out2[1]), size = cur.ih * view.s;
-      if (S.partner === 2) PT.cylinderFront(ctx, ex, ey, ex + size * 0.05, view.H + size * 0.1, size, PS.d);
-      else PT.manFront(ctx, ex, ey, size, PS.d, 0.42);
+      if (S.famP === 0) PT.cylinderFront(ctx, ex, ey, ex + size * 0.05, view.H + size * 0.1, size, PS.d);
+      else if (S.famP === 1) PT.manFront(ctx, ex, ey, size, PS.d, 0.42);
+      else if (toyImg && toyImg.complete && toyImg.naturalWidth) PT.toyFront(ctx, toyImg, ex, ey, ex + size * 0.05, view.H + size * 0.1, size, PS.d);
       return;
     }
     const [cx, cy] = centroid(); deform(cx, cy, 1, out2); const [x, y] = toScreen(out2[0], out2[1]);
@@ -1028,8 +1029,16 @@ window.MoaLab = function createLab(api) {
   zoomBox.append(btn('＋', () => { const [x, y] = zoomFocus(); zoomAt(zoomK * 1.4, x, y); }),
     btn('－', () => { const [x, y] = zoomFocus(); zoomAt(zoomK / 1.4, x, y); }),
     btn('⟲', () => zoomAt(1, 0, 0)));
-  const pBtn = btn('👤', () => { S.partner = (S.partner + 1) % 3; pLabel(); toast('Parceiro: ' + PT.NAMES[S.partner]); save(); });
-  function pLabel() { pBtn.textContent = ['👤', '🕺', '🧪'][S.partner]; pBtn.classList.toggle('on', S.partner > 0); }
+  const FAM_P = ['Cilindro', 'Corpo', 'Brinquedo rosa'];
+  const pBtn = btn('👤', () => {
+    if (isNyx()) { S.famP = (S.famP + 1) % 3; toast('Parceiro: ' + FAM_P[S.famP]); }
+    else { S.partner = (S.partner + 1) % 3; toast('Parceiro: ' + PT.NAMES[S.partner]); }
+    pLabel(); save();
+  });
+  function pLabel() {
+    if (isNyx()) { pBtn.textContent = ['🧪', '🕺', '🩷'][S.famP]; pBtn.classList.add('on'); return; }
+    pBtn.textContent = ['👤', '🕺', '🧪'][S.partner]; pBtn.classList.toggle('on', S.partner > 0);
+  }
   pLabel(); zoomBox.append(pBtn);
   // hub: botões fixos da sala
   hub.replaceChildren();
@@ -1056,7 +1065,7 @@ window.MoaLab = function createLab(api) {
     if (dailyCheck()) toast(`Bônus do dia: 💠 +${L.dailyBonus}`);
     topLine();
   }
-  function close() { const fromNyx = isNyx(); save(); active = false; root.hidden = true; panel.hidden = true; setMode('hub'); onExit(fromNyx); }
+  function close() { const fromNyx = isNyx(); cur = null; pLabel(); save(); active = false; root.hidden = true; panel.hidden = true; setMode('hub'); onExit(fromNyx); }
   async function openFam() { // entra direto no modo (sem o hub da Casa Mágica)
     active = true; root.hidden = false; root.classList.add('fam');
     if (!(await openNyx())) close();

@@ -23,7 +23,7 @@
     sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
     clarPts: 0, clarBest: 0, clarWon: false, clarUp: { sponge: 0, gloves: 0, hand: 0 },
     camRescued: false, camFriend: false, camBest: 0,
-    lab: { cr: 0, own: [], bat: {}, cells: 0, day: '', earned: 0, trial: {} }, partner: 0 };
+    lab: { cr: 0, own: [], bat: {}, cells: 0, day: '', earned: 0, trial: {} }, partner: 0, famP: 0, salaToy: false };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -68,6 +68,8 @@
     s.camBest = Math.floor(num(d.camBest, 0, 1e7, 0));
     s.lab = sanitizeLab(d.lab);
     s.partner = Math.floor(num(d.partner, 0, 2, 0));
+    s.famP = Math.floor(num(d.famP, 0, 2, 0)); // Fuckable Ass: 0 cilindro, 1 corpo, 2 brinquedo
+    s.salaToy = d.salaToy === true;
     const up = d.clarUp && typeof d.clarUp === 'object' ? d.clarUp : {};
     s.clarUp = { sponge: Math.floor(num(up.sponge, 0, 5, 0)), gloves: Math.floor(num(up.gloves, 0, 5, 0)), hand: Math.floor(num(up.hand, 0, 5, 0)) };
     s.sound = d.sound !== false;
@@ -348,7 +350,7 @@
   const R = {
     t: 0, blinkT: 2, blink: 0, blush: 0, headTarget: 0, headHold: 0, sway: 0, swayTarget: 0,
     spam: 0, chew: 0, chewT: 0, happyEyes: 0, shiftT: 5, mode: 'room', view: 'front',
-    cam: { s: 1, x: 0, y: 0, lean: 0, fx: 1 }, crawlPh: 0, crawlAmt: 0, help: 0, viewT: 0, viewBack: null,
+    cam: { s: 1, x: 0, y: 0, lean: 0, fx: 1 }, mouth: 0, crawlPh: 0, crawlAmt: 0, help: 0, viewT: 0, viewBack: null,
     // Sala (sentada no sofá): lift 0 = sentada, 1 = levantada; hip/lean/sx = rebolado
     sala: { lift: 0, vy: 0, held: false, auto: -1, autoT: 0, hip: 0, lean: 0, sx: 0, squash: 0, legT: 0 },
     // Clarise: scrub = esfregar (fase), sx/dy = deslocamento, squash = apertada (encoxada), wave = aceno
@@ -474,9 +476,9 @@
         case 's_torso': L = local(px, py, SA.lean, 1, 1 + breath * 0.01, SA.sx, -SA.lift * 34); break;
         case 's_thighF': L = local(px, py, SA.lift * 0.6 + SA.hip, 1, 1, 0, 0); break;
         // perna esquerda dela (de trás): ao subir, fecha para perto da outra (sem vão entre as pernas)
-        case 's_thighB': L = local(px, py, SA.lift * 0.78 + SA.hip, 1, 1, -SA.lift * 7, 0); break;
+        case 's_thighB': L = local(px, py, SA.lift * 0.95 + SA.hip, 1, 1, -SA.lift * 20, -SA.lift * 3); break;
         case 's_legF': L = local(px, py, -SA.lift * 0.6 - SA.hip - SA.lean + Math.sin(SA.legT) * 0.08, 1, 1, 0, 0); break;
-        case 's_legB': L = local(px, py, -SA.lift * 0.78 - SA.hip - SA.lean - Math.sin(SA.legT + 1) * 0.06, 1, 1, 0, 0); break;
+        case 's_legB': L = local(px, py, -SA.lift * 0.95 - SA.hip - SA.lean - Math.sin(SA.legT + 1) * 0.06, 1, 1, 0, 0); break;
         case 's_head': L = local(px, py, SP.head.x - SA.lean * 0.6 + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
         case 's_armF': L = local(px, py, Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.25, 1, 1, 0, 0); break;
         case 's_armB': L = local(px, py, -Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.2, 1, 1, 0, 0); break;
@@ -666,6 +668,24 @@
     return { x: ((c.x - cssRect.x) / cssRect.w) * RIG.world[0], y: ((c.y - cssRect.y) / cssRect.h) * RIG.world[1] };
   }
 
+  /* ---- boca aberta (comer): desenhada por cima do sorriso, presa à cabeça ---- */
+  function drawMouth() {
+    if (R.mouth < 0.04 || R.view !== 'front' || S.sleeping) return;
+    const m = RIG.anchors.mouth, H = byName.head.M;
+    apply(H, m[0] + 2.5, m[1] - 1, tmp, 0); const cx = tmp[0], cy = tmp[1];
+    apply(H, m[0] + 8, m[1] + 1.3, tmp, 0); const ang = Math.atan2(tmp[1] - cy, tmp[0] - cx); // inclinação do sorriso
+    const c = worldToCss(cx, cy), k = (cssRect.w / RIG.world[0]) * fxScale, o = R.mouth;
+    ctx.save(); ctx.translate(c.x * fxScale, c.y * fxScale); ctx.rotate(ang); ctx.scale(k, k);
+    ctx.fillStyle = '#fec3cb'; ctx.fillRect(-8, -2.2, 16, 4.4); // cobre o sorriso fechado
+    ctx.rotate(-ang * 0.6);
+    const rx = 4.2 + 1.2 * o, ry = 0.8 + 3.6 * o;
+    ctx.fillStyle = '#1a0612'; ctx.beginPath(); ctx.ellipse(0, ry * 0.25, rx + 0.7, ry + 0.7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5b0f2c'; ctx.beginPath(); ctx.ellipse(0, ry * 0.25, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    if (o > 0.35) { ctx.fillStyle = '#ff7f9e'; ctx.beginPath(); ctx.ellipse(0, ry * 0.75, rx * 0.65, ry * 0.45, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (o > 0.5) { ctx.fillStyle = '#fff'; ctx.fillRect(-rx * 0.55, -ry * 0.62, rx * 1.1, 0.9); }
+    ctx.restore();
+  }
+
   /* ===================== TOQUE NA PERSONAGEM ===================== */
   function hitTest(wx, wy) {
     const ps = curView().parts;
@@ -700,10 +720,55 @@
   }
   const JIGGLE = { chest: 1, glute_l: 1, glute_r: 1, thigh_l: 1, thigh_r: 1 };
 
+  /* ---- zoom da tela principal: roda do mouse, pinça (2 dedos) e botões ＋ － ⟲ ---- */
+  const HZ = { k: 1, x: 0, y: 0 }, zoombox = $('#zoombox');
+  function zoomAt(k, px, py) { // px,py: ponto da tela em unidades do mundo (sem câmera); fica parado
+    const W = RIG.world, cx = W[0] / 2, fy = W[1] - 12, nk = clamp(k, 1, 3);
+    const wx = cx + (px - cx - HZ.x) / HZ.k, wy = fy + (py - fy - HZ.y) / HZ.k;
+    HZ.x = px - cx - (wx - cx) * nk; HZ.y = py - fy - (wy - fy) * nk; HZ.k = nk;
+    if (nk === 1) { HZ.x = 0; HZ.y = 0; }
+    const mx = W[0] * (nk - 1) * 0.7, my = W[1] * (nk - 1); // não deixa ela sumir da tela
+    HZ.x = clamp(HZ.x, -mx, mx); HZ.y = clamp(HZ.y, -my * 0.2, my);
+  }
+  const homeZoomOn = () => !GAME && !(LAB && LAB.active) && RIG;
+  zoombox.addEventListener('pointerdown', (e) => e.stopPropagation());
+  zoombox.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !homeZoomOn()) return;
+    const h = headPoint(); // já com a câmera: aproxima entre o rosto e o peito
+    const sx = h.x, sy = h.y + 45 * R.cam.s;
+    if (b.dataset.z === 'in') zoomAt(HZ.k * 1.35, sx, sy);
+    else if (b.dataset.z === 'out') zoomAt(HZ.k / 1.35, sx, sy);
+    else zoomAt(1, 0, 0);
+    SFX.play('ui');
+  });
+  stage.addEventListener('wheel', (e) => {
+    if (!homeZoomOn() || !$('#panel').hidden || !$('#map').hidden) return;
+    e.preventDefault(); const w = clientToWorld(e.clientX, e.clientY);
+    zoomAt(HZ.k * Math.exp(-e.deltaY * 0.0015), w.x, w.y);
+  }, { passive: false });
+  const ztouch = new Map(); let zpinch = null;
+  function zpInfo() { const [a, b] = [...ztouch.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || !homeZoomOn()) return;
+    ztouch.set(e.pointerId, clientToWorld(e.clientX, e.clientY));
+    if (ztouch.size === 2) { drag = null; zpinch = Object.assign(zpInfo(), { k: HZ.k }); }
+  }, true);
+  stage.addEventListener('pointermove', (e) => {
+    if (!ztouch.has(e.pointerId)) return;
+    ztouch.set(e.pointerId, clientToWorld(e.clientX, e.clientY));
+    if (zpinch && ztouch.size === 2) {
+      const p = zpInfo(); HZ.x += p.x - zpinch.x; HZ.y += p.y - zpinch.y; zpinch.x = p.x; zpinch.y = p.y;
+      zoomAt(zpinch.k * (p.d / zpinch.d), p.x, p.y); e.stopImmediatePropagation();
+    }
+  }, true);
+  const zEnd = (e) => { ztouch.delete(e.pointerId); if (ztouch.size < 2) zpinch = null; };
+  stage.addEventListener('pointerup', zEnd, true); stage.addEventListener('pointercancel', zEnd, true);
+
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (!RIG || !$('#gate').hidden || !$('#panel').hidden || !$('#map').hidden) return;
     if (GAME) return GAME.down(e);
+    if (zpinch) return;
     const w = clientToWorld(e.clientX, e.clientY);
     const hit = hitTest(w.x, w.y);
     if (S.sleeping) { if (hit) { say('sleep'); burst('z', 1); } return; }
@@ -865,6 +930,15 @@
     if (nx) say('sala_' + nx.id, true);
     salaLabel(); SFX.play('ui');
   });
+  const salaToyBtn = $('#salaToy');
+  function salaToyLabel() { salaToyBtn.textContent = S.salaToy ? '🩷 Brinquedo ✓' : '🩷 Brinquedo'; salaToyBtn.classList.toggle('on', S.salaToy); }
+  salaToyLabel();
+  salaToyBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  salaToyBtn.addEventListener('click', () => {
+    if (S.level < D.fam.level) return toast(`Nv ${D.fam.level}: brinquedo no sofá`);
+    S.salaToy = !S.salaToy; salaToyLabel(); SFX.play('ui'); save();
+    if (S.salaToy) say('salaToyOn', true);
+  });
   function enterSala() {
     tray.hidden = true; R.sala.lift = 0; R.sala.vy = 0; R.sala.auto = -1; salaLabel();
     setView('sit'); setRoom('sala'); say('salaStart', true);
@@ -880,6 +954,11 @@
     SP.glute_l.boost(1 + f * 2.4); SP.glute_l.kick((Math.random() - 0.5) * 60 * f, 180 + 340 * f);
     SP.chest.kick(0, 60 + 160 * f); SP.hair.kick((Math.random() - 0.5) * 160 * f, 0);
     SA.squash = f; bounce(1 + f * 3); SFX.play('thump');
+    if (S.salaToy && S.level >= D.fam.level) { // sentou no brinquedo: reage mais
+      R.blush = Math.min(1, R.blush + 0.25); R.happyEyes = 0.5;
+      if (Math.random() < 0.5) SFX.play('sigh');
+      if (Math.random() < 0.25) say('salaToy', true);
+    }
     if (f > 0.55 && Math.random() < 0.5) SFX.play('sigh');
     R.blush = Math.min(1, R.blush + 0.1 + f * 0.2);
   }
@@ -941,6 +1020,15 @@
       salaSeat = w ? w.cy + w.ry * 0.75 : RIG.world[1] * 0.75;
     }
     drawSofa(10, RIG.world[0] - 10, salaSeat, R.sala.squash);
+    if (S.salaToy && S.level >= D.fam.level && TOY.complete && TOY.naturalWidth) { // em pé no assento, embaixo dela (atrás do corpo)
+      const t = curView().parts.find((p) => p.name === 's_thighF'), w = t && t.warps.find((x) => x.key === 'glute_l');
+      let hx = RIG.world[0] * 0.45;
+      if (t && w) { apply(t.M, w.cx - w.rx * 0.1, w.cy, tmp, 0); hx = tmp[0] - R.cam.x; } // sob o glúteo (some quando ela senta)
+      const h = 54, wd = h * TOY.naturalWidth / TOY.naturalHeight, sq = R.sala.squash * 3;
+      const p0 = camPt(hx - wd / 2, salaSeat - h + sq + 2), p1 = camPt(hx + wd / 2, salaSeat + 2), d = fxScale;
+      bctx.imageSmoothingEnabled = false;
+      bctx.drawImage(TOY, p0.x * d, p0.y * d, (p1.x - p0.x) * d, (p1.y - p0.y) * d);
+    }
   }
   // ele sentado no sofá (lapdance): fica atrás dela
   function drawBoyfriendSeated() {
@@ -981,7 +1069,15 @@
     b.setPointerCapture(e.pointerId);
     moveFood(e);
   });
-  function moveFood(e) { if (foodDrag) { foodDrag.el.style.left = e.clientX + 'px'; foodDrag.el.style.top = e.clientY + 'px'; } }
+  function moveFood(e) {
+    if (!foodDrag) return;
+    foodDrag.el.style.left = e.clientX + 'px'; foodDrag.el.style.top = e.clientY + 'px';
+    if (R.view !== 'front' || !RIG) return;
+    const w = clientToWorld(e.clientX, e.clientY), m = RIG.anchors.mouth; apply(byName.head.M, m[0], m[1], tmp, 0);
+    const near = Math.hypot(w.x - tmp[0], w.y - tmp[1]) < 45;
+    if (near && !foodDrag.near) SFX.play('ui');
+    foodDrag.near = near;
+  }
   tray.addEventListener('pointermove', moveFood);
   function dropFood(e) {
     if (!foodDrag || e.pointerId !== foodDrag.id) return;
@@ -991,7 +1087,7 @@
     if (Math.hypot(w.x - tmp[0], w.y - tmp[1]) > 22) { toast('Arraste até a boca dela'); return; }
     if (S.fome >= 95) { say('full', true); mood(-1); return; }
     S.fome = clamp(S.fome + food.fome, 0, 100); mood(food.humor); addXp(3);
-    say('eat', true); R.chewT = 0.9; R.happyEyes = 0.9; SFX.play('eat'); if (S.fome < 70) karma(1);
+    say('eat', true); R.chewT = 1.6; R.happyEyes = 0.9; SFX.play('eat'); if (S.fome < 70) karma(1);
     const c = worldToCss(tmp[0], tmp[1]);
     for (let i = 0; i < 6; i++) spawn('crumb', c.x, c.y, (Math.random() - 0.5) * 80, -40 - Math.random() * 40, 0.7);
     hud(); save();
@@ -1133,7 +1229,7 @@
     if (S.fainted || S.sleeping) return;
     exitSala();
     if (kind === 'couple' && !coupleOpen()) return; // só com amor suficiente
-    $('#actions').hidden = true; ghud.hidden = false; bubble.hidden = true;
+    $('#actions').hidden = true; ghud.hidden = false; bubble.hidden = true; camReset();
     GAME = GAMES[kind].make();
   }
   function endGame(kind, score) {
@@ -1813,7 +1909,7 @@
   function camEase(goal, k) { R.cam.s += (goal.s - R.cam.s) * k; R.cam.x += (goal.x - R.cam.x) * k; R.cam.y += (goal.y - R.cam.y) * k; }
   function startScene(make) {
     if (S.sleeping || S.fainted) return;
-    exitSala(); tray.hidden = true; setRoom('room');
+    exitSala(); tray.hidden = true; setRoom('room'); camReset();
     $('#actions').hidden = true; ghud.hidden = false; gscore.textContent = ''; glives.textContent = '';
     GAME = make();
   }
@@ -1965,7 +2061,7 @@
   function makeLab() {
     if (LAB) return true;
     if (!window.MoaLab || !ASSETS.robos) { toast('Casa Mágica indisponível.'); return false; }
-    LAB = window.MoaLab({ S, D, save, SFX, toast, clamp, assets: ASSETS.robos, icons: { el: iconEl, draw: drawIcon }, nyx: ASSETS.nyxBack,
+    LAB = window.MoaLab({ S, D, save, SFX, toast, clamp, assets: ASSETS.robos, icons: { el: iconEl, draw: drawIcon }, nyx: ASSETS.nyxBack, toyImg: TOY,
       onExit: (fromFam) => {
         document.body.classList.remove('inlab'); $('#actions').hidden = false;
         if (fromFam) { setRoom('room'); setView('front'); say('cheer', true); } else openMap();
@@ -2650,12 +2746,19 @@
     R.spam = Math.max(0, R.spam - dt * 0.6);
     if (R.headHold > 0) { R.headHold -= dt; if (R.headHold <= 0) R.headTarget = 0; }
     if (R.chewT > 0) { R.chewT -= dt; R.chew = Math.abs(Math.sin(R.chewT * 18)) * 1.5; } else R.chew = 0;
+    // boca: abre quando a comida chega perto, depois mastiga (abre/fecha) e fecha
+    let mouthT = 0;
+    if (foodDrag && foodDrag.near) mouthT = 1;
+    else if (R.chewT > 0) mouthT = R.chewT > 1.35 ? 1 : 0.15 + 0.55 * Math.abs(Math.sin(R.chewT * 11));
+    R.mouth += (mouthT - R.mouth) * Math.min(1, dt * 18);
     // troca o peso de perna de vez em quando (gera balanço natural pela inércia)
     R.shiftT -= dt;
     if (R.shiftT <= 0 && !S.sleeping && !GAME && R.view !== 'fallen') { R.shiftT = 5 + Math.random() * 6; bounce(2 + Math.random() * 2); R.swayTarget = (Math.random() - 0.5) * 2; }
     R.sway += (R.swayTarget - R.sway) * Math.min(1, dt * 1.5);
 
     ctx.clearRect(0, 0, fx.width, fx.height);
+    zoombox.hidden = !homeZoomOn();
+    if (homeZoomOn()) { const k = Math.min(1, dt * 12); R.cam.s += (HZ.k - R.cam.s) * k; R.cam.x += (HZ.x - R.cam.x) * k; R.cam.y += (HZ.y - R.cam.y) * k; }
     if (GAME) { GAME.update(dt); if (GAME) GAME.drawBack(); }
     else if (R.mode === 'sala' && R.view === 'sit') { salaStep(dt); drawSala(); }
     if (S.sleeping && Math.random() < dt * 0.8) { const c = worldToCss(RIG.world[0] * 0.3, RIG.world[1] - 80); spawn('z', c.x, c.y, 10, -30, 2); }
@@ -2701,6 +2804,7 @@
     writeVertices();
     draw();
     drawCharge();
+    drawMouth();
     if (GAME) GAME.drawFront();
     partnerStep(dt); partnerDraw(false); partnerDraw(true);
     stepParticles(dt);
@@ -2726,6 +2830,7 @@
     const i = ICON_NAMES.indexOf(name); if (!ICONS.img || i < 0) return false;
     c.drawImage(ICONS.img, i * 64, 0, 64, 64, x - size / 2, y - size / 2, size, size); return true;
   }
+  const TOY = new Image(); TOY.src = ASSETS.toyUrl || 'assets/toy.png'; // brinquedo rosa (Sala e Fuckable Ass)
   function loadIcons() {
     const url = ASSETS.iconsUrl || 'assets/icons.png', img = new Image();
     img.onload = () => {

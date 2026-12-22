@@ -175,6 +175,8 @@ window.MOA_DATA = Object.freeze({
     coupleTired: ['Ufa... chega por hoje.', 'Vamos descansar um pouco...'],
     salaStart: ['Ahh, meu sofá favorito~', 'Senta aqui do meu lado?'],
     salaLift: ['Ei! Pra onde você tá me levando?', 'Hihi, me solta!', 'Opa!'],
+    salaToyOn: ['Hmm... o que você colocou aí embaixo? Hihi~', 'Ah... vou sentar com cuidado~'],
+    salaToy: ['Aah~ ♥', 'Tá bem aí embaixo...', 'Mais uma vez~ ♥'],
     salaDrop: ['Ai! Que tombo gostoso~', 'Hehe, de novo!', 'Esse sofá é macio, né?'],
     salaAnnoyed: ['Ei! Me põe no chão!', 'Não me carrega assim!'],
     sala_soft: ['Vou só ficar sentadinha~', 'Hmm, confortável...'],

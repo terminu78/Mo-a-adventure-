@@ -27,9 +27,11 @@ FILL_BAND = 40               # px de "pele/cabelo" inventados atrás das partes 
 PARTS = [
     dict(name="hair_back", pivot=(700, 330), cut=True, minus=("head",), under=("arm_l",),
          poly=HAIR_POLY),
+    # braço direito começa ABAIXO do peito e na beira do tronco: o corte não atravessa o antebraço
+    # (antes cortava o antebraço e o peito, e o tranco do balanço abria um "dente" no cotovelo)
     dict(name="arm_r", pivot=(1025, 585), cut=True,
-         poly=[(1005, 555), (1065, 555), (1085, 640), (1150, 690), (1268, 745),
-               (1268, 870), (1130, 870), (1085, 790), (1005, 725), (995, 620)]),
+         poly=[(990, 652), (1040, 630), (1062, 630), (1090, 660), (1150, 690), (1268, 745),
+               (1268, 870), (1130, 870), (1085, 790), (1010, 748), (962, 742), (962, 668)]),
     dict(name="body", pivot=(800, 1490), base=True),
     dict(name="thigh_l", pivot=(690, 700), feather=10,
          poly=[(578, 690), (800, 690), (812, 820), (792, 1065), (578, 1065)]),
@@ -42,9 +44,9 @@ PARTS = [
          poly=[(608, 418), (700, 408), (748, 470), (742, 540), (640, 642),
                (530, 745), (500, 775), (490, 880), (320, 880), (320, 745),
                (420, 670), (500, 585), (580, 505)]),
-    dict(name="head", pivot=(810, 430), cut=True,
-         poly=[(636, 78), (1002, 78), (1002, 478), (905, 478), (862, 432),
-               (760, 418), (700, 405), (636, 385)]),
+    dict(name="head", pivot=(810, 430), cut=True,  # borda esquerda além do contorno do cabelo
+         poly=[(612, 78), (1002, 78), (1002, 478), (905, 478), (862, 432),
+               (760, 418), (700, 405), (636, 385), (612, 300)]),
 ]
 
 
@@ -355,7 +357,7 @@ def main(front, blink, sleep, out):
     keep = sil & ~cut_all
     # faixa por parte: atrás do braço esquerdo quase nada (ali atrás é cabelo/fundo, senão vira
     # um "braço fantasma"); atrás da cabeça só o pescoço; atrás do braço direito, o lado do peito.
-    BAND = {"arm_l": 0, "arm_r": FILL_BAND, "head": FILL_BAND}
+    BAND = {"arm_l": 0, "arm_r": 0, "head": FILL_BAND}
     ys = np.arange(sil.shape[0])[:, None]
     band = np.zeros_like(sil)
     for n, w in BAND.items():

@@ -67,5 +67,16 @@ window.MoaPartner = (() => {
     c.closePath(); c.fill(); c.stroke();
     c.restore();
   }
-  return { NAMES, cylinder, man, cylinderFront, manFront };
+  // brinquedo (imagem, ponta para cima) vindo da frente até a entrada; a parte que "entrou" não aparece
+  function toyFront(c, img, tx, ty, bx, by, size, d) {
+    const ang = Math.atan2(ty - by, tx - bx), Lb = Math.hypot(tx - bx, ty - by);
+    const len = size * 0.62, wd = len * img.naturalWidth / img.naturalHeight;
+    const tip = Lb - size * 0.2 * (1 - d) + len * 0.38 * d; // distância da base da tela até a ponta
+    c.save(); c.translate(bx, by); c.rotate(ang + Math.PI / 2); // eixo "para cima" = rumo à entrada
+    c.beginPath(); c.rect(-wd, -Lb, wd * 2, Lb + size); c.clip(); // nada além da entrada
+    c.imageSmoothingEnabled = true; c.globalAlpha = 0.95;
+    c.drawImage(img, -wd / 2, -tip, wd, len);
+    c.restore();
+  }
+  return { NAMES, cylinder, man, cylinderFront, manFront, toyFront };
 })();
