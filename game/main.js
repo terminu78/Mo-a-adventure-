@@ -20,7 +20,8 @@
   const SALT = 'moa|v1|';
   const NEEDS = ['fome', 'higiene', 'energia', 'humor'];
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
-    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0 };
+    sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
+    coins: 0, robots: [], daily: 0 };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
@@ -41,6 +42,11 @@
     s.bestHide = Math.floor(num(d.bestHide, 0, 1e7, 0));
     s.bestCouple = Math.floor(num(d.bestCouple, 0, 1e7, 0));
     s.karma = num(d.karma, -100, 100, 0);
+    s.coins = Math.floor(num(d.coins, 0, 1e6, D.coins.start));
+    // robôs comprados: só ids conhecidos, sem repetição
+    const known = D.robots.map((r) => r.id);
+    s.robots = Array.isArray(d.robots) ? [...new Set(d.robots.filter((x) => typeof x === 'string' && known.includes(x)))] : [];
+    s.daily = Math.floor(num(d.daily, 0, 1e6, 0));
     s.sound = d.sound !== false;
     s.adult = d.adult === true;
     s.sleeping = d.sleeping === true;
@@ -105,6 +111,7 @@
       el.className = v < 25 ? 'low' : v < 55 ? 'mid' : '';
     }
     $('#level').textContent = '❤ Nv ' + S.level;
+    $('#coins').textContent = '🪙 ' + S.coins;
     $('#xp span').style.width = clamp((S.xp / (D.levelXp * S.level)) * 100, 0, 100) + '%';
     const k = karmaBar.style, v = S.karma / 2; // barra cresce a partir do centro
     k.left = (v >= 0 ? 50 : 50 + v) + '%'; k.width = Math.abs(v) + '%';
@@ -434,7 +441,7 @@
         case 's_armF': L = local(px, py, Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.25, 1, 1, 0, 0); break;
         case 's_armB': L = local(px, py, -Math.sin(R.t * 1.1) * 0.02 - SA.lift * 0.2, 1, 1, 0, 0); break;
         case 'c_head': L = local(px, py, SP.head.x + Math.sin(ph * 2 + 1) * 0.04 * amt + Math.sin(R.t * 0.9) * 0.02, 1, 1, 0, 0); break;
-        default: L = mat(1, 0, 0, 1, 0, 0);
+        default: L = p.name.startsWith('rb_') ? local(px, py, 0, 1, 1 + breath * 0.004, 0, 0) : mat(1, 0, 0, 1, 0, 0);
       }
       const parent = p.parent ? byName[p.parent].M : root;
       p.M = mul(parent, L);
@@ -691,6 +698,7 @@
   stage.addEventListener('pointercancel', (e) => { if (!GAME) endDrag(e); else if (GAME.cancel) GAME.cancel(e); });
 
   function tap(zone, wx) {
+    if (R.mode === 'robot') return robotTouch(zone);
     if (zone === 'fallen') { // ajudar a levantar
       R.help++; burst('heart', 1); SP.body.kick(0, -30); SFX.play('tap');
       if (R.help >= 4) standUp(); else say('helping');
@@ -739,7 +747,7 @@
     sp.kick((Math.random() - 0.5) * 80 * f, (isSlap ? 120 : 80) + 320 * f);
     if (zone === 'glute_l' && SP.glute_r) SP.glute_r.kick(0, 90 * f); // a outra banda balança junto
     if (zone === 'glute_r') SP.glute_l.kick(0, 90 * f);
-    bounce(-2 - 4 * f);
+    if (R.mode !== 'robot') bounce(-2 - 4 * f); // robô: só a malha mexe, a moldura fica parada
     const c = worldToCss(wx, wy);
     if (isSlap) { SFX.play('slap'); spawn('hand', c.x, c.y, 0, -40, 0.6); if (f > 0.7) spawn('pow', c.x + 14, c.y - 10, 30, -50, 0.7); }
     else SFX.play('squeeze');
@@ -747,6 +755,7 @@
   }
   function slap(zone, f) {
     const isSlap = slapFx(zone, f, drag ? drag.sx : RIG.world[0] / 2, drag ? drag.sy : RIG.world[1] / 2);
+    if (R.mode === 'robot') return robotTouch(zone, f);
     R.spam += f; // tapa forte conta mais como insistência
     R.blush = Math.min(1, R.blush + 0.3 + f * 0.4);
     if (R.spam > 5) return bodyTouch(zone);
@@ -760,6 +769,7 @@
   }
   // Toque no corpo: reação depende da afeição e de insistência (spam)
   function bodyTouch(zone) {
+    if (R.mode === 'robot') return robotTouch(zone, 0.3);
     R.spam += 1;
     R.blush = Math.min(1, R.blush + 0.35);
     const backView = R.view === 'back';
@@ -880,6 +890,67 @@
     bctx.drawImage(ATLAS_IMG, b.u, b.v, b.w, b.h, p0.x * d, p0.y * d, (p1.x - p0.x) * d, (p1.y - p0.y) * d);
   }
 
+  /* ===================== ROBÔS (compráveis com moedas) ===================== */
+  const robotBar = $('#robotbar'), rbPose = $('#rbPose');
+  function openRobots() {
+    const btns = D.robots.map((r) => {
+      const own = S.robots.includes(r.id);
+      if (own) return [`▶ Visitar ${r.name}` + (r.poses.length > 1 ? ` (${r.poses.length} poses)` : ''), () => enterRobot(r.id), 'good'];
+      const can = S.coins >= r.price;
+      return [`${can ? '🛒' : '🔒'} ${r.name} — 🪙 ${r.price}`, () => buyRobot(r.id), '', !can];
+    });
+    btns.push(['Voltar', openGamesMenu, 'ghost']);
+    showPanel('Loja de robôs', [`Você tem 🪙 ${S.coins}`, 'Ganhe moedas nos minigames e no bônus do dia.'], btns);
+  }
+  function buyRobot(id) {
+    const r = D.robots.find((x) => x.id === id);
+    if (!r || S.robots.includes(id) || S.coins < r.price) return;
+    S.coins -= r.price; S.robots.push(id); hud(); save();
+    SFX.play('coin'); toast(`${r.name} comprada!`);
+    enterRobot(id);
+  }
+  function enterRobot(id) {
+    const r = D.robots.find((x) => x.id === id);
+    if (!r || !S.robots.includes(id) || S.sleeping || S.fainted) return;
+    exitSala(); tray.hidden = true;
+    R.robot = { id, pose: 0 };
+    setView(r.poses[0]); setRoom('robot');
+    $('#name').textContent = r.name;
+    rbPose.hidden = r.poses.length < 2;
+    say('robotHello', true);
+  }
+  function exitRobot() {
+    if (R.mode !== 'robot') return;
+    R.robot = null; $('#name').textContent = 'Nyx';
+    setView('front'); setRoom('room'); bctx.clearRect(0, 0, bg.width, bg.height);
+  }
+  rbPose.addEventListener('pointerdown', (e) => e.stopPropagation());
+  rbPose.addEventListener('click', () => {
+    const r = R.robot && D.robots.find((x) => x.id === R.robot.id); if (!r) return;
+    R.robot.pose = (R.robot.pose + 1) % r.poses.length; setView(r.poses[R.robot.pose]); SFX.play('ui'); say('robotPose');
+  });
+  $('#rbBack').addEventListener('pointerdown', (e) => e.stopPropagation());
+  $('#rbBack').addEventListener('click', () => { exitRobot(); say('hello', true); });
+  // toque no robô: sem afetar a afeição/bondade da Nyx
+  function robotTouch(zone, f) {
+    if (zone === 'head') { SP.hair.kick(60, 0); burst('heart', 2); SFX.play('pat'); return say('robotPat'); }
+    if (zone === 'glute_l' || zone === 'glute_r' || zone === 'chest') {
+      R.spam += f || 0.3;
+      if (R.spam > 6) { burst('anger', 1); return say('robotSpam', true); }
+      return say(zone === 'chest' ? 'robotSqueeze' : f > 0.7 ? 'robotSlapHard' : 'robotSlap', true);
+    }
+    SFX.play('tap'); say('robotTap');
+  }
+  // moldura de holograma ao redor da imagem do robô
+  function drawRobotFrame() {
+    const c = bctx, d = fxScale, p = curView().parts[0];
+    c.clearRect(0, 0, bg.width, bg.height);
+    const a = camPt(p.x, p.y), b = camPt(p.x + p.w, p.y + p.h), glow = 0.5 + Math.sin(R.t * 2) * 0.2;
+    c.fillStyle = '#000'; c.fillRect((a.x - 6) * d, (a.y - 6) * d, (b.x - a.x + 12) * d, (b.y - a.y + 12) * d);
+    c.strokeStyle = `rgba(120,230,255,${glow})`; c.lineWidth = 3 * d;
+    c.strokeRect((a.x - 4) * d, (a.y - 4) * d, (b.x - a.x + 8) * d, (b.y - a.y + 8) * d);
+  }
+
   /* ===================== DESMAIO (vista caída) ===================== */
   function faint() {
     S.fainted = true; R.help = 0; tray.hidden = true; setRoom('room'); setView('fallen');
@@ -927,8 +998,8 @@
 
   function setRoom(m) {
     R.mode = m;
-    stage.className = m === 'bath' ? 'bath' : m === 'run' ? 'run' : m === 'sala' ? 'sala' : 'room';
-    salaBar.hidden = m !== 'sala';
+    stage.className = m === 'bath' ? 'bath' : m === 'run' ? 'run' : m === 'sala' ? 'sala' : m === 'robot' ? 'robot' : 'room';
+    salaBar.hidden = m !== 'sala'; robotBar.hidden = m !== 'robot';
     if (S.sleeping) stage.classList.add('night');
     document.querySelectorAll('#actions button').forEach((b) => b.classList.toggle('on',
       (b.dataset.act === 'bath' && m === 'bath') || (b.dataset.act === 'feed' && !tray.hidden) ||
@@ -938,6 +1009,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const act = b.dataset.act;
     if (S.fainted && act !== 'sleep') return toast('Ela desmaiou! Toque nela para ajudar.');
+    exitRobot(); // qualquer ação volta para a Nyx
     if (act === 'sala') {
       if (S.sleeping) return toast('Ela está dormindo');
       return R.mode === 'sala' ? exitSala() : enterSala();
@@ -990,7 +1062,8 @@
   }
   function openGamesMenu() {
     const cost = D.games.energyCost;
-    showPanel('Minigames', [`Cada partida gasta ${cost} de energia.`], [
+    showPanel('Minigames', [`Cada partida gasta ${cost} de energia.`, `Moedas: 🪙 ${S.coins}`], [
+      ['🤖 Loja de robôs', openRobots, 'good'],
       [`🏃 Corrida  —  recorde ${S.bestRun}`, () => startGame('run')],
       [`⭐ Chuva de estrelas  —  recorde ${S.bestStars}`, () => startGame('stars')],
       [`🎵 Ritmo  —  recorde ${S.bestRhythm}`, () => startGame('rhythm')],
@@ -1011,7 +1084,7 @@
   function startGame(kind) {
     if (S.energia < D.games.minEnergy) { say('tooTired', true); return; }
     if (S.fainted || S.sleeping) return;
-    exitSala();
+    exitSala(); exitRobot();
     if (kind === 'couple' && !coupleOpen()) return; // só com amor suficiente
     $('#actions').hidden = true; ghud.hidden = false; bubble.hidden = true;
     GAME = GAMES[kind].make();
@@ -1023,12 +1096,14 @@
     const xp = Math.min(D.games.maxXp, Math.floor(score * GAMES[kind].xpK));
     S.energia = clamp(S.energia - D.games.energyCost, 0, 100);
     S.fome = clamp(S.fome - D.games.hungerCost, 0, 100);
-    mood(score > 0 ? 6 : -2); addXp(xp); save();
+    const coins = Math.min(D.coins.maxPerGame, Math.floor(xp * D.coins.perXp) + (score > 0 ? D.coins.perGame : 0));
+    S.coins = Math.min(1e6, S.coins + coins);
+    mood(score > 0 ? 6 : -2); addXp(xp); hud(); save();
     GAME = null; ghud.hidden = true; $('#actions').hidden = false;
     R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; R.crawlAmt = 0; bctx.clearRect(0, 0, bg.width, bg.height);
     if (R.view !== 'fallen') setView('front');
     stage.classList.remove('trench');
-    showPanel(record ? 'Novo recorde! 🎉' : 'Fim de jogo', [`Pontos: ${score}`, `Recorde: ${S[best]}`, `+${xp} de afeição`], [
+    showPanel(record ? 'Novo recorde! 🎉' : 'Fim de jogo', [`Pontos: ${score}`, `Recorde: ${S[best]}`, `+${xp} de afeição`, `+${coins} 🪙`], [
       ['Jogar de novo', () => { setRoom('room'); startGame(kind); }],
       ['Voltar', () => { setRoom('room'); setView('front'); say(record ? 'cheer' : 'gameOverTalk', true); if (S.energia <= 1) faint(); }, 'ghost'],
     ]);
@@ -1685,7 +1760,7 @@
   function camEase(goal, k) { R.cam.s += (goal.s - R.cam.s) * k; R.cam.x += (goal.x - R.cam.x) * k; R.cam.y += (goal.y - R.cam.y) * k; }
   function startScene(make) {
     if (S.sleeping || S.fainted) return;
-    exitSala(); tray.hidden = true; setRoom('room');
+    exitSala(); exitRobot(); tray.hidden = true; setRoom('room');
     $('#actions').hidden = true; ghud.hidden = false; gscore.textContent = ''; glives.textContent = '';
     GAME = make();
   }
@@ -1828,12 +1903,13 @@
     if (R.chewT > 0) { R.chewT -= dt; R.chew = Math.abs(Math.sin(R.chewT * 18)) * 1.5; } else R.chew = 0;
     // troca o peso de perna de vez em quando (gera balanço natural pela inércia)
     R.shiftT -= dt;
-    if (R.shiftT <= 0 && !S.sleeping && !GAME && R.view !== 'fallen') { R.shiftT = 5 + Math.random() * 6; bounce(2 + Math.random() * 2); R.swayTarget = (Math.random() - 0.5) * 2; }
+    if (R.shiftT <= 0 && !S.sleeping && !GAME && R.view !== 'fallen' && R.mode !== 'robot') { R.shiftT = 5 + Math.random() * 6; bounce(2 + Math.random() * 2); R.swayTarget = (Math.random() - 0.5) * 2; }
     R.sway += (R.swayTarget - R.sway) * Math.min(1, dt * 1.5);
 
     ctx.clearRect(0, 0, fx.width, fx.height);
     if (GAME) { GAME.update(dt); if (GAME) GAME.drawBack(); }
     else if (R.mode === 'sala' && R.view === 'sit') { salaStep(dt); drawSala(); }
+    else if (R.mode === 'robot' && R.view.startsWith('rb_')) drawRobotFrame();
     if (S.sleeping && Math.random() < dt * 0.8) { const c = worldToCss(RIG.world[0] * 0.3, RIG.world[1] - 80); spawn('z', c.x, c.y, 10, -30, 2); }
     if (R.view === 'fallen' && Math.random() < dt * 2) { const h = headPoint(); const c = worldToCss(h.x, h.y); spawn('dizzy', c.x + (Math.random() - 0.5) * 40, c.y, (Math.random() - 0.5) * 30, -15, 1); }
     if (R.mode === 'bath' && Math.random() < dt * 25) spawn('drop', Math.random() * SW, -10, 0, 260 + Math.random() * 80, 2.5);
@@ -1844,7 +1920,8 @@
       bubbleT -= dt;
       if (bubbleT <= 0) bubble.hidden = true;
       else { const h = headPoint(); const c = worldToCss(h.x, h.y);
-        bubble.style.left = clamp(c.x, 90, SW - 90) + 'px'; bubble.style.top = clamp(c.y, 50, SH - 40) + 'px'; }
+        const hw = Math.min(SW / 2, bubble.offsetWidth / 2 + 6); // não deixa o balão sair da tela
+        bubble.style.left = clamp(c.x, hw, SW - hw) + 'px'; bubble.style.top = clamp(c.y, 50, SH - 40) + 'px'; }
     }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.hidden = true; }
 
@@ -1910,6 +1987,8 @@
     setView(S.fainted ? 'fallen' : 'front');
     setRoom('room');
     if (tampered) toast('Save inválido — progresso reiniciado.');
+    const today = Math.floor(Date.now() / 86400000);
+    if (S.daily !== today) { S.daily = today; S.coins = Math.min(1e6, S.coins + D.coins.daily); hud(); save(); setTimeout(() => toast(`Bônus do dia: +${D.coins.daily} 🪙`), 1500); }
     say(S.sleeping ? 'sleep' : S.fainted ? 'faint' : 'hello', true);
     raf = requestAnimationFrame(frame);
   }

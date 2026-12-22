@@ -43,6 +43,19 @@ window.MOA_DATA = Object.freeze({
     ],
   },
 
+  // Moedas: ganhas nos minigames (proporcional à afeição ganha) e no bônus diário
+  coins: { start: 50, perXp: 1.5, perGame: 5, maxPerGame: 60, daily: 25 },
+
+  // Robôs compráveis: poses = vistas do atlas (tools/robots.py)
+  robots: [
+    { id: 'ametista', name: 'Ametista', price: 120, poses: ['rb_ametista'] },
+    { id: 'prata', name: 'Prata', price: 180, poses: ['rb_prata'] },
+    { id: 'neon', name: 'Neon', price: 240, poses: ['rb_neon'] },
+    { id: 'lilas', name: 'Lilás', price: 300, poses: ['rb_lilas'] },
+    { id: 'jade', name: 'Jade', price: 360, poses: ['rb_jade'] },
+    { id: 'esmeralda', name: 'Esmeralda', price: 600, poses: ['rb_esm1', 'rb_esm2', 'rb_esm3', 'rb_esm4', 'rb_esm5', 'rb_esm6'] },
+  ],
+
   lines: {
     hello: ['Oi! Senti sua falta.', 'Você voltou!', 'Pronto pra outra aventura?'],
     pat: ['Hehe~ gosto disso.', 'Continua...', 'Que carinho bom!', 'Hmm~'],
@@ -89,6 +102,14 @@ window.MOA_DATA = Object.freeze({
     sala_soft: ['Vou só ficar sentadinha~', 'Hmm, confortável...'],
     sala_sway: ['Olha só esse rebolado~', 'Gosta quando eu faço assim?'],
     sala_bounce: ['Segura o sofá!', 'Quica, quica~'],
+    robotHello: ['Unidade ativada. Olá, dono~', 'BIP BOP! Pronta para interagir.', 'Sistemas online. Senti sua falta?'],
+    robotPat: ['Carinho detectado. Felicidade +10.', 'Bip~ isso é bom.', 'Processando... gostei.'],
+    robotSlap: ['Impacto registrado~', 'BIP! Sensor traseiro ativado!', 'Hehe, cócegas no chassi.'],
+    robotSlapHard: ['ALERTA: impacto forte! ...faz de novo.', 'Amortecedores no limite!', 'Uau, que potência!'],
+    robotSqueeze: ['Pressão detectada no módulo frontal~', 'Bip... calma aí.'],
+    robotSpam: ['Superaquecendo! Pausa, por favor.', 'Sobrecarga! Me dá um tempinho.'],
+    robotTap: ['Bip?', 'Comando não reconhecido~', 'Sim, dono?'],
+    robotPose: ['Nova pose carregada.', 'Que tal essa?', 'Modo exibição~'],
     slapLike: ['Ai! Seu bobo...', 'Hmph... de novo e eu me viro!', 'Ei! ...não foi tão ruim.'],
     slapHard: ['AI! Essa doeu!', 'Nossa, que força!', 'Vai ficar marca, sabia?!'],
     slapAnnoyed: ['Ei! Não somos tão íntimos!', 'Quem te deu essa liberdade?!', 'Mais um e você apanha!'],

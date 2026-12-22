@@ -111,3 +111,12 @@ button span { display: block; font-size: 20px; }
 #salabar { position: absolute; z-index: 3; top: 8px; right: 8px; }
 #salabar button { font-size: 13px; padding: 6px 10px; }
 #actions button span { font-size: 18px; }
+
+/* Robôs: laboratório escuro com grade; barra de pose/voltar */
+#stage.robot { background:
+  repeating-linear-gradient(0deg, #1b2a4a 0 1px, #0000 1px 24px),
+  repeating-linear-gradient(90deg, #1b2a4a 0 1px, #0000 1px 24px), #0b1024; }
+#robotbar { position: absolute; z-index: 3; top: 8px; right: 8px; display: flex; gap: 6px; }
+#robotbar button { font-size: 13px; padding: 6px 10px; }
+#robotbar button[hidden] { display: none; }
+#coins { color: #ffd35c; font-size: 14px; }
