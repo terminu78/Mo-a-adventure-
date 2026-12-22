@@ -28,7 +28,7 @@ window.MoaScenes = function MoaScenes(api) {
     t.oncomplete = () => ok(req && req.result); t.onerror = () => bad(t.error);
   }));
 
-  let P = null, cv = null, raf = 0, last = 0;
+  let P = null, cv = null, raf = 0, last = 0; const skBtns = [];
   async function showList() {
     stop(); view.hidden = true; bar.hidden = true; list.hidden = false; title.textContent = '🎬 Minhas cenas';
     list.textContent = '';
@@ -62,25 +62,38 @@ window.MoaScenes = function MoaScenes(api) {
     const sc = await tx('readonly', (s) => s.get(id)); if (!sc) return;
     let proj; try { proj = M.sanitize(JSON.parse(sc.json)); } catch (e) { return api.toast('Cena estragada.'); }
     list.hidden = true; view.hidden = false; bar.hidden = false; title.textContent = proj.name;
-    view.textContent = ''; cv = el('canvas'); view.append(cv);
-    try { P = M.Player(cv); } catch (e) { api.toast('WebGL indisponível.'); return showList(); }
+    view.textContent = ''; cv = el('canvas'); const fx = el('canvas', 'scfx'); view.append(cv, fx);
+    try { P = M.Player(cv, { fxCanvas: fx }); } catch (e) { api.toast('WebGL indisponível.'); return showList(); }
     await P.load(proj); P.resize(); P.fit(); P.playing = true;
     buildBar(proj); touch();
     last = performance.now(); raf = requestAnimationFrame(loop);
   }
   function buildBar(proj) {
-    bar.textContent = '';
+    bar.textContent = ''; skBtns.length = 0;
     const acts = el('div', 'scacts');
     proj.clips.forEach((c, i) => {
       const b = el('button', i === P.clip ? 'on' : '', c.name);
       b.addEventListener('click', () => { P.clip = i; P.t = 0; P.playing = true; acts.querySelectorAll('button').forEach((x, j) => x.classList.toggle('on', j === i)); });
       acts.append(b);
     });
+    const cd = {};
+    if (proj.skills.length) {
+      const sk = el('div', 'scacts');
+      for (const k of proj.skills) {
+        const b = el('button', 'skill', k.icon + ' ' + k.name), bar2 = el('i'); b.append(bar2);
+        b.addEventListener('click', () => { const now = performance.now() / 1000; if ((cd[k.id] || 0) > now) return; cd[k.id] = now + k.cd; P.useSkill(k); });
+        sk.append(b); skBtns.push([b, bar2, k, cd]);
+      }
+      bar.append(acts); acts.after(sk);
+    }
     const ctl = el('div', 'scctl');
     const mk = (label, min, max, step, val, fn) => { const l = el('label', null, label); const r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = val; r.addEventListener('input', () => fn(+r.value)); l.append(r); return l; };
-    ctl.append(mk('⏩', 0.25, 3, 0.05, 1, (v) => { P.speed = v; }), mk('🍑', 0, 1, 0.01, 0.35, (v) => { P.firm = v; }));
+    const ph = proj.phys;
+    ctl.append(mk('⏩', 0.25, 3, 0.05, 1, (v) => { P.speed = v; }), mk('🍑', 0, 1, 0.01, ph.firm == null ? 0.35 : ph.firm, (v) => { P.firm = v; }),
+      mk('💥', 0, 5, 0.05, ph.force, (v) => { ph.force = v; }));
     const back = el('button', null, '↩ Lista'); back.addEventListener('click', showList); ctl.append(back);
-    bar.append(acts, ctl);
+    if (!acts.isConnected) bar.append(acts);
+    bar.append(ctl);
   }
   function touch() {
     let d = null;
@@ -105,7 +118,10 @@ window.MoaScenes = function MoaScenes(api) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const r = cv.getBoundingClientRect();
     if (Math.round(r.width * P.dpr) !== cv.width || Math.round(r.height * P.dpr) !== cv.height) { P.resize(); P.fit(); }
-    P.update(dt); P.render(); raf = requestAnimationFrame(loop);
+    P.update(dt); P.render();
+    const sec = now / 1000;
+    for (const [, i, k, cd] of skBtns) i.style.width = k.cd ? (100 * Math.max(0, (cd[k.id] || 0) - sec) / k.cd) + '%' : '0';
+    raf = requestAnimationFrame(loop);
   }
   function stop() {
     cancelAnimationFrame(raf);

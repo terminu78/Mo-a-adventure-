@@ -16,24 +16,28 @@
     <button id="bExport" title="Exportar">📤 Exportar</button>
     <button id="bUndo" title="Desfazer (Ctrl+Z)">↶</button>
     <button id="bRedo" title="Refazer (Ctrl+Y)">↷</button>
+    <button id="bAnimImg" title="Importar uma imagem e animar (recorta o fundo, põe física e animações prontas)">🖼️ Animar imagem</button>
+    <button id="bToy" title="Criar ou editar brinquedo">🧸 Brinquedo</button>
   </div>
   <nav id="modes">
     <button data-mode="rig" class="on" title="Montar o personagem: posição das peças, pivôs e pais">🧩 Montar</button>
     <button data-mode="anim" title="Animar: poses-chave na linha do tempo">🎞️ Animar</button>
     <button data-mode="phys" title="Física: glúteos, peito, cabelo">🍑 Física</button>
-    <button data-mode="test" title="Testar como no jogo">▶ Testar</button>
+    <button data-mode="fx" title="Efeitos (partículas), efeitos de toque e habilidades">✨ Efeitos</button>
+    <button data-mode="test" title="Testar e gravar a jogada">▶ Testar</button>
   </nav>
   <button id="bHelp" title="Como usar">❓ Ajuda</button>
 </header>
 
 <aside id="lib">
-  <div class="tabs"><button data-lib="chars" class="on">Personagens</button><button data-lib="bgs">Cenários</button><button data-lib="mine">Meus</button></div>
+  <div class="tabs"><button data-lib="chars" class="on">Personagens</button><button data-lib="bgs">Cenários</button><button data-lib="imgs">Imagens</button><button data-lib="mine">Meus</button></div>
   <div id="libList"></div>
 </aside>
 
 <main id="center">
   <div id="view">
     <canvas id="stage"></canvas>
+    <canvas id="fxl"></canvas>
     <canvas id="overlay"></canvas>
     <div id="tools">
       <button data-tool="rot" class="on" title="Girar a peça no pivô">↻</button>
@@ -70,7 +74,10 @@
       <span class="sep"></span>
       <select id="sndSel" title="Som"><option value="slap">tapa</option><option value="thump">batida</option><option value="sigh">suspiro</option><option value="kiss">beijo</option><option value="pop">pop</option><option value="moan">gemido</option></select>
       <button id="sndAdd" title="Tocar este som neste tempo">🔊＋</button>
-      <button id="sndDel" title="Apagar som perto deste tempo">🔇</button>
+      <button id="sndDel" title="Apagar som/efeito/impulso perto deste tempo">🔇</button>
+      <select id="fxSel" title="Efeito"></select>
+      <button id="fxAdd" title="Soltar este efeito neste tempo, na peça selecionada">✨＋</button>
+      <button id="genBtn" title="Gerar movimento automático (onda, quique, mola)">⚙️ Gerar</button>
     </div>
     <canvas id="keys" title="Clique para ir ao tempo; arraste uma chave para mudar o tempo dela"></canvas>
   </footer>
@@ -83,6 +90,8 @@
 <input id="fileOpen" type="file" accept=".moa,.json,application/json" hidden>
 <input id="filePng" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <input id="fileBg" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<input id="fileAnim" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<input id="fileLibImg" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <input id="fileFrame" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 
 <script src="../game/moa_anim.js"></script>

@@ -11,8 +11,8 @@
   const stage = $('#stage'), over = $('#overlay'), octx = over.getContext('2d'), keysCv = $('#keys'), kctx = keysCv.getContext('2d');
 
   let proj = M.newProject();
-  const P = M.Player(stage);
-  const ED = { mode: 'rig', tool: 'move', sel: { char: null, part: null, bump: -1 }, dirty: false, tlDirty: true, lib: 'chars' };
+  const P = M.Player(stage, { fxCanvas: document.querySelector('#fxl') });
+  const ED = { mode: 'rig', tool: 'move', sel: { char: null, part: null, bump: -1 }, dirty: false, tlDirty: true, lib: 'chars', fxSel: null, cd: {} };
 
   /* ===================== utilidades ===================== */
   function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, ms); }
@@ -68,8 +68,8 @@
   const DB = (() => {
     let db = null;
     const open = () => db ? Promise.resolve(db) : new Promise((ok, bad) => {
-      const r = indexedDB.open('moa-animador', 1);
-      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('chars'); };
+      const r = indexedDB.open('moa-animador', 2);
+      r.onupgradeneeded = () => { for (const n of ['kv', 'chars', 'imgs']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
       r.onsuccess = () => { db = r.result; ok(db); }; r.onerror = () => bad(r.error);
     });
     const tx = (store, mode, fn) => open().then((d) => new Promise((ok, bad) => {
@@ -90,6 +90,7 @@
   function pruned() { // tira imagens que ninguém usa
     const used = new Set(); if (proj.bg.asset) used.add(proj.bg.asset);
     for (const c of proj.chars) for (const q of c.parts) q.imgs.forEach((i) => used.add(i));
+    for (const f of proj.fx) if (f.img) used.add(f.img);
     const out = JSON.parse(JSON.stringify(proj, (k, v) => (k === 'assets' ? undefined : v)));
     out.assets = {}; for (const id of used) if (proj.assets[id]) out.assets[id] = proj.assets[id];
     out.v = M.VER; return out;
@@ -218,6 +219,15 @@
       item('Só cor', 'sem imagem', null, () => setBg(null));
       for (const b of LIB.bgs) item(b.name, 'imagem do jogo', b.data, () => setBg(b.id));
       item('📁 Minha imagem…', 'PNG/JPG/WEBP', null, () => $('#fileBg').click());
+    } else if (ED.lib === 'imgs') {
+      box.append(el('h4', null, 'Minhas imagens'));
+      item('📁 Adicionar imagens…', 'ficam guardadas neste navegador', null, () => $('#fileLibImg').click());
+      const grid = (list, del) => { const g = el('div', 'imggrid'); for (const im of list) { const b = el('button'); const i = el('img'); i.src = im.data; i.alt = ''; b.append(i, el('span', null, im.name.slice(0, 18))); b.addEventListener('click', () => imgActions(im)); if (del) b.addEventListener('contextmenu', async (e) => { e.preventDefault(); if (confirm('Apagar ' + im.name + '?')) { await DB.del('imgs', im.id); renderLib(); } }); g.append(b); } box.append(g); };
+      grid(await userImgs(), true);
+      box.append(el('h4', null, 'Imagens do jogo'));
+      grid(LIB.imgs);
+      box.append(el('h4', null, 'Cenários do jogo'));
+      grid(LIB.bgs);
     } else {
       box.append(el('h4', null, 'Meus personagens'));
       const mine = await DB.all('chars').catch(() => []);
@@ -286,10 +296,12 @@
   /* ===================== modos e ferramentas ===================== */
   const TOOLS = { rig: [['move', '✥', 'Mover a peça (os filhos vão junto; Alt = sozinha)'], ['pivot', '◎', 'Mudar o pivô (ponto onde a peça gira)'], ['scale', '⤢', 'Tamanho da peça']],
     anim: [['rot', '↻', 'Girar no pivô'], ['move', '✥', 'Mover'], ['scale', '⤢', 'Esticar']],
-    phys: [['bump', '🍑', 'Mexer nas áreas de física (centro e bordas)']], test: [] };
+    phys: [['bump', '🍑', 'Mexer nas áreas de física (centro e bordas)']], fx: [], test: [] };
+  TOOLS.rig.splice(1, 0, ['rot', '↻', 'Girar o personagem inteiro (selecione 🧍)']);
   function setMode(m) {
     ED.mode = m; document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
-    P.rest = m === 'rig'; P.playing = m === 'test'; if (m === 'rig') P.t = 0;
+    if (P.rec && m !== 'test') toggleRec();
+    P.rest = m === 'rig'; P.playing = m === 'test' || m === 'fx'; if (m === 'rig') P.t = 0;
     const tl = TOOLS[m]; if (!tl.some((t) => t[0] === ED.tool)) ED.tool = tl.length ? tl[0][0] : null;
     document.body.dataset.mode = m;
     refresh();
@@ -307,7 +319,8 @@
     const H2 = { rig: 'Montar: toque numa peça para selecionar e arraste. ◎ = pivô. Pai e ordem (Z) ficam à direita.',
       anim: 'Animar: escolha o tempo embaixo, arraste a peça (↻ gira, ✥ move). A chave é gravada sozinha.',
       phys: 'Física: selecione a peça, ➕ área de física à direita; arraste o centro/bordas. Toque fora para testar o tapa.',
-      test: 'Testar: botões embaixo tocam as animações. Toque = tapa, arrastar = puxar, segurar = apertar.' };
+      fx: 'Efeitos: crie partículas, escolha os efeitos de toque e monte habilidades à direita. Toque no palco para ver o efeito.',
+      test: 'Testar: botões tocam animações e habilidades. Toque = tapa, arrastar = puxar, segurar = apertar. ⏺ grava tudo como animação.' };
     $('#hint').textContent = H2[ED.mode];
   }
 
@@ -369,7 +382,7 @@
         btn('🗑', () => { if (confirm('Apagar ' + ch.name + '?')) delChar(ch); }, 'Apagar personagem'));
       s1.append(textIn(ch.name, (v) => { ch.name = v || 'Personagem'; }), tools);
       const r2 = el('div', 'row2');
-      r2.append(numIn('x', ch.x, 1, (v) => { ch.x = v; }), numIn('y', ch.y, 1, (v) => { ch.y = v; }), numIn('escala', ch.s, 0.05, (v) => { ch.s = v; }, { min: 0.05, max: 20 }));
+      r2.append(numIn('x', ch.x, 1, (v) => { ch.x = v; }), numIn('y', ch.y, 1, (v) => { ch.y = v; }), numIn('escala', ch.s, 0.05, (v) => { ch.s = v; }, { min: 0.05, max: 20 }), numIn('giro°', ch.r || 0, 1, (v) => { ch.r = v; }, { min: -360, max: 360 }));
       s1.append(r2);
       // árvore de peças (por pai)
       const tree = el('div', 'tree');
@@ -386,6 +399,8 @@
     }
     box.append(s1);
 
+    if (ED.mode === 'fx') { fxPanel(box); return; }
+    if (ED.mode === 'phys') box.append(physLimits());
     const ch = selChar(), q = selPart();
     if (ch && q) box.append(partPanel(ch, q));
     if (ch && ED.sel.part && (ED.mode === 'anim' || ED.mode === 'test')) box.append(keyPanel());
@@ -405,6 +420,7 @@
     bt.append(btn('⬆ Z', () => { q.z += 1; P.rebuild(); commit(); refresh(); }, 'Desenhar na frente'),
       btn('⬇ Z', () => { q.z -= 1; P.rebuild(); commit(); refresh(); }, 'Desenhar atrás'),
       btn('⧉', () => dupPart(ch, q), 'Duplicar peça'),
+      ...(q.toy ? [btn('🧸 Editar', () => $('#bToy').click(), 'Editar este brinquedo')] : []),
       btn('🗑', () => { delPart(ch, q); }, 'Apagar peça'));
     s.append(bt);
     const g = el('div', 'grid3');
@@ -536,11 +552,11 @@
   $('#kEase').addEventListener('change', (e) => { const k = keyAt(trackKey(), P.t); if (k) { k.e = e.target.value; commit(); } });
   $('#sndAdd').addEventListener('click', () => {
     const c = curClip(); if (c.ev.length >= M.LIM.ev) return;
-    c.ev.push({ t: snapT(P.t), s: $('#sndSel').value }); c.ev.sort((a, b) => a.t - b.t); M.sound($('#sndSel').value); commit(); ED.tlDirty = true;
+    const o = { t: snapT(P.t), s: $('#sndSel').value }; c.ev.push(o); c.ev.sort((a, b) => a.t - b.t); M.sound($('#sndSel').value); commit(); ED.tlDirty = true;
   });
   $('#sndDel').addEventListener('click', () => {
     const c = curClip(), i = c.ev.findIndex((e) => Math.abs(e.t - P.t) < Math.max(0.05, c.dur * 0.03));
-    if (i >= 0) { c.ev.splice(i, 1); commit(); ED.tlDirty = true; } else toast('Nenhum som perto deste tempo.');
+    if (i >= 0) { c.ev.splice(i, 1); commit(); ED.tlDirty = true; } else toast('Nada perto deste tempo.');
   });
 
   /* ===================== linha do tempo ===================== */
@@ -575,7 +591,7 @@
       c.fillStyle = row.key && row.key.endsWith('/' + ED.sel.part) ? '#3a2860' : i % 2 ? '#211839' : '#1d1533'; c.fillRect(0, y, W, 16);
       c.fillStyle = '#d9c9ff'; c.fillText(row.name.slice(0, 14), 4, y + 8);
       if (!row.key) {
-        for (const e of clip.ev) { c.fillStyle = '#ffd166'; c.fillText('♪', x(e.t) - 3, y + 8); }
+        for (const e of clip.ev) { c.fillStyle = e.hit ? '#7ad0ff' : e.fx ? '#ff9ad8' : '#ffd166'; c.fillText(e.hit ? '✋' : e.fx ? '✨' : '♪', x(e.t) - 4, y + 8); }
       } else for (const k of clip.tracks[row.key] || []) {
         const X = x(k.t); c.fillStyle = Math.abs(k.t - P.t) < 0.5 / FPS ? '#ffffff' : '#ff7ad0';
         c.beginPath(); c.moveTo(X, y + 3); c.lineTo(X + 5, y + 8); c.lineTo(X, y + 13); c.lineTo(X - 5, y + 8); c.closePath(); c.fill();
@@ -634,6 +650,11 @@
     if (PT.size === 2) { const [a, b] = [...PT.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: P.view.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ox: P.view.ox, oy: P.view.oy }; drag = null; return; }
     const x = e.offsetX, y = e.offsetY;
     if (e.button === 1 || e.button === 2 || ED.space) { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+    if (ED.mode === 'fx') {
+      const f = proj.fx.find((v) => v.id === ED.fxSel) || proj.fx[0];
+      if (f) P.emit(f, P.toStage(x, y), true); else toast('Crie um efeito à direita (➕ Novo efeito).');
+      return;
+    }
     const ch = selChar(), q = selPart();
     // física: alças das áreas
     if (ED.mode === 'phys' && ch && q) {
@@ -657,7 +678,7 @@
     const c2 = selChar(); if (!c2 || !pid) return;
     const tk = c2.id + '/' + pid, q2 = pid === '_root' ? null : c2.parts.find((v) => v.id === pid);
     drag = { edit: true, ch: c2, pid, q: q2, x, y, piv: P.toScreen(...pivotWorld(c2, pid)), pm: parentMatrix(c2, pid),
-      start: ED.mode === 'anim' ? sampled(tk, P.t) : null, q0: q2 ? JSON.parse(JSON.stringify(q2)) : { x: c2.x, y: c2.y, s: c2.s },
+      start: ED.mode === 'anim' ? sampled(tk, P.t) : null, q0: q2 ? JSON.parse(JSON.stringify(q2)) : { x: c2.x, y: c2.y, s: c2.s, r: c2.r || 0 },
       kids: q2 ? c2.parts.filter((v) => isDesc(c2, v, q2.id)).map((v) => [v, v.x, v.y]) : [], alt: e.altKey };
   });
   function isDesc(ch, v, pid) { let c = v; const seen = new Set(); while (c && c.parent && !seen.has(c.id)) { seen.add(c.id); if (c.parent === pid) return true; c = ch.parts.find((x) => x.id === c.parent); } return false; }
@@ -688,8 +709,9 @@
       const q = drag.q, q0 = drag.q0;
       if (!q) { // personagem inteiro
         if (ED.tool === 'scale') drag.ch.s = clamp(q0.s * Math.exp(-(y - drag.y) / 150), 0.05, 20);
+        else if (ED.tool === 'rot') { const a0 = Math.atan2(drag.y - drag.piv[1], drag.x - drag.piv[0]), a1 = Math.atan2(y - drag.piv[1], x - drag.piv[0]); let d = ((a1 - a0) * 180) / Math.PI; if (e.shiftKey) d = Math.round(d / 15) * 15; drag.ch.r = Math.round(((q0.r || 0) + d) * 10) / 10; }
         else { drag.ch.x = q0.x + dx; drag.ch.y = q0.y + dy; }
-      } else if (ED.tool === 'move') {
+      } else if (ED.tool === 'move' || ED.tool === 'rot') {
         q.x = q0.x + lx; q.y = q0.y + ly;
         if (!drag.alt) for (const [v, vx, vy] of drag.kids) { v.x = vx + lx; v.y = vy + ly; }
       } else if (ED.tool === 'pivot') { q.px = q0.px + lx; q.py = q0.py + ly; }
@@ -738,7 +760,7 @@
     // borda do palco
     const [x0, y0] = P.toScreen(0, 0), [x1, y1] = P.toScreen(proj.w, proj.h);
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.setLineDash([4, 4]); c.strokeRect(x0, y0, x1 - x0, y1 - y0); c.setLineDash([]);
-    if (ED.mode === 'test') return;
+    if (ED.mode === 'test' || ED.mode === 'fx') return;
     const ch = selChar(); if (!ch || !P.roots) return;
     // pivôs e ligações de todas as peças do personagem
     for (const q of ch.parts) {
@@ -775,7 +797,16 @@
     const acts = el('div', 'acts');
     proj.clips.forEach((c, i) => acts.append(btn(c.name, () => { P.clip = i; P.t = 0; P.playing = true; renderClips(); renderTest(); }, null, i === P.clip ? 'on' : '')));
     bar.append(acts);
+    if (proj.skills.length) {
+      const sk = el('div', 'acts');
+      for (const k of proj.skills) {
+        const b = btn(k.icon + ' ' + k.name, () => { const now = performance.now() / 1000; if ((ED.cd[k.id] || 0) > now) return; ED.cd[k.id] = now + k.cd; P.useSkill(k); renderClips(); }, 'Habilidade', 'skill');
+        b.append(el('i')); b.dataset.sk = k.id; sk.append(b);
+      }
+      bar.append(sk);
+    }
     const r = el('div', 'row2');
+    r.append(btn(P.rec ? '⏹ Parar e salvar' : '⏺ Gravar jogada', toggleRec, 'Grava o que você faz e vira uma animação editável', 'rec' + (P.rec ? ' on' : '')));
     r.append(slider('Velocidade', P.speed, 0.25, 3, 0.05, (v) => { P.speed = v; }));
     const f = slider('Firmeza', P.firm == null ? 0.35 : P.firm, 0, 1, 0.01, (v) => { P.firm = v; });
     r.append(f, btn('↺ do arquivo', () => { P.firm = null; renderTest(); }, 'Usar a firmeza de cada área'));
@@ -912,11 +943,357 @@
       ['4. 🍑 Física', 'Selecione a peça e toque em ➕ Área de física. Arraste o ponto amarelo (centro), o azul (largura) e o verde (altura). Firmeza baixa = balança mais.'],
       ['5. ▶ Testar', 'Toque nos botões das animações. Toque na área = tapa, arrastar = puxar, segurar = apertar.'],
       ['6. 💾 Salvar e 📤 Exportar', 'Salvar gera um arquivo .moa (abre de novo aqui com 📂). Exportar: pacote para o jogo, vídeo WebM, GIF ou sprite sheet.'],
+      ['✨ Efeitos e ⚡ habilidades', 'Crie partículas (corações, brilhos, gotas, emoji, imagem), escolha o efeito de cada toque e monte habilidades: animação + efeito + som + empurrão na física, com recarga.'],
+      ['⏺ Gravar jogada', 'No ▶ Testar, grave: tudo que você fizer (animações, toques, puxões, habilidades) vira uma animação nova e editável.'],
+      ['🖼️ Animar imagem / 🧸 Brinquedo', 'Animar imagem: carrega uma imagem, recorta o fundo e já sai com física e animações. Brinquedo: crie por formas (ou PNG) com Vai-e-vem, Vibrar e Girar.'],
+      ['⚙️ Física sem limite', 'No 🍑 Física: dureza (1 = parado), deformação máxima, força e velocidade da cena toda. ⚙️ Gerar cria movimento automático (onda, quique, mola).'],
       ['Atalhos', 'Espaço = tocar/pausar · Ctrl+Z/Ctrl+Y = desfazer/refazer · Ctrl+S = salvar · roda/pinça = zoom · arrastar fundo = mover a vista · Shift ao girar = passos de 15°.'],
     ];
     for (const [t, d] of steps) { b.append(el('h4', null, t), el('p', null, d)); }
     b.append(el('p', 'muted', 'O manual completo está em docs/ANIMADOR.md.'));
     modal('❓ Como usar', b);
+  });
+
+
+  /* ===================== limites da física (cena) ===================== */
+  function physLimits() {
+    const s = sec('⚙️ Limites da física (cena toda)'), ph = proj.phys;
+    s.append(el('p', 'muted', 'Vale para todas as áreas. Dureza 1 = parado; deformação alta = mole ao máximo.'));
+    const own = el('label', 'chk'), cb = el('input'); cb.type = 'checkbox'; cb.checked = ph.firm == null;
+    cb.addEventListener('change', () => { ph.firm = cb.checked ? null : 0.35; commit(); refresh(); });
+    own.append(cb, ' usar a firmeza de cada área'); s.append(own);
+    if (ph.firm != null) s.append(slider('Dureza (1 = parado)', ph.firm, 0, 1, 0.01, (v) => { ph.firm = v; }));
+    s.append(slider('Deformação máxima', ph.soft, 0, 8, 0.05, (v) => { ph.soft = v; }),
+      slider('Força (toque/inércia)', ph.force, 0, 5, 0.05, (v) => { ph.force = v; }),
+      slider('Velocidade da física', ph.speed, 0.1, 3, 0.05, (v) => { ph.speed = v; }));
+    const pre = el('div', 'btns');
+    for (const [n, v] of [['🪨 Parado', { firm: 1, soft: 1, force: 1, speed: 1 }], ['💪 Durinha', { firm: 0.8, soft: 0.6, force: 1, speed: 1 }],
+      ['🍑 Normal', { firm: null, soft: 1, force: 1, speed: 1 }], ['🍮 Mole', { firm: 0.1, soft: 3, force: 1.6, speed: 1 }], ['🌊 Máximo', { firm: 0, soft: 8, force: 3, speed: 1.4 }]]) {
+      pre.append(btn(n, () => { Object.assign(ph, v); commit(); refresh(); }));
+    }
+    s.append(pre);
+    return s;
+  }
+
+  /* ===================== efeitos, toque e habilidades ===================== */
+  const FX_PRESETS = {
+    'Corações': { shape: 'heart', color: '#ff4fa8', color2: '#ffd0ea', count: 10, size: 9, speed: 160, spread: 70, dir: -90, grav: -60, life: 1.2, grow: 0.3 },
+    'Brilhos': { shape: 'spark', color: '#ffe680', color2: '#ffffff', count: 16, size: 7, speed: 260, spread: 360, dir: 0, grav: 0, life: 0.6, spin: 4 },
+    'Gotas': { shape: 'drop', color: '#7ad0ff', color2: '#ffffff', count: 12, size: 6, speed: 220, spread: 120, dir: -90, grav: 900, life: 0.9 },
+    'Estrelas': { shape: 'star', color: '#ffd166', color2: '#fff6cc', count: 8, size: 10, speed: 200, spread: 360, dir: 0, grav: 300, life: 1, spin: 3 },
+    'Onda de impacto': { shape: 'ring', color: '#ffffff', count: 1, size: 40, speed: 0, spread: 0, grav: 0, life: 0.35, grow: 2 },
+    'Marca de mão': { shape: 'img', img: 'im_ico_8', count: 1, size: 18, speed: 0, spread: 0, grav: 0, life: 0.9 },
+    'Emoji': { shape: 'text', txt: '💦', count: 6, size: 10, speed: 180, spread: 90, dir: -90, grav: 500, life: 1 },
+  };
+  function newFx(preset) {
+    if (proj.fx.length >= M.LIM.fx) return toast('Máximo de efeitos.');
+    const p = Object.assign({ id: M.newId('f'), name: preset }, FX_PRESETS[preset]);
+    if (p.img) { const li = LIB.imgs.find((i) => i.id === p.img); if (li) proj.assets[li.id] = { data: li.data }; }
+    const f = M.fxDef(p, (id) => !!proj.assets[id]); proj.fx.push(f); ED.fxSel = f.id; commit(); refresh(); return f;
+  }
+  const fxOptions = (sel, val, none = '— nenhum —') => { sel.append(new Option(none, '')); for (const f of proj.fx) sel.append(new Option(f.name, f.id, false, f.id === val)); };
+  function atOptions(sel, val) {
+    sel.append(new Option('— meio da cena —', ''));
+    for (const ch of proj.chars) {
+      sel.append(new Option('🧍 ' + ch.name, ch.id + '/_root', false, val === ch.id + '/_root'));
+      for (const q of ch.parts) sel.append(new Option('   ' + ch.name + ' › ' + q.name, ch.id + '/' + q.id, false, val === ch.id + '/' + q.id));
+    }
+  }
+  function fxPanel(box) {
+    const s = sec('✨ Efeitos (partículas)');
+    s.append(el('p', 'muted', 'Toque no palco para testar o efeito escolhido. Use nos sons/tempo (✨＋), no toque e nas habilidades.'));
+    const add = el('select'); add.append(new Option('➕ Novo efeito…', ''));
+    for (const k of Object.keys(FX_PRESETS)) add.append(new Option(k, k));
+    add.addEventListener('change', () => { if (add.value) newFx(add.value); });
+    s.append(add);
+    const list = el('div', 'btns');
+    for (const f of proj.fx) list.append(btn(f.name, () => { ED.fxSel = f.id; refresh(); }, null, 'fxitem' + (f.id === ED.fxSel ? ' on' : '')));
+    s.append(list);
+    const f = proj.fx.find((x) => x.id === ED.fxSel);
+    if (f) {
+      s.append(textIn(f.name, (v) => { f.name = v || 'Efeito'; }));
+      const sh = el('select'); for (const k of M.SHAPES) sh.append(new Option({ heart: 'coração', star: 'estrela', spark: 'brilho', drop: 'gota', circle: 'bolinha', ring: 'onda (anel)', text: 'emoji/texto', img: 'imagem' }[k], k, false, k === f.shape));
+      sh.addEventListener('change', () => { f.shape = sh.value; commit(); refresh(); });
+      const c1 = el('input'); c1.type = 'color'; c1.value = f.color; c1.addEventListener('input', () => { f.color = c1.value; }); c1.addEventListener('change', commit);
+      const c2 = el('input'); c2.type = 'color'; c2.value = f.color2; c2.addEventListener('input', () => { f.color2 = c2.value; }); c2.addEventListener('change', commit);
+      const r = el('div', 'row2'); r.append(sh, c1, c2); s.append(r);
+      if (f.shape === 'text') s.append(textIn(f.txt, (v) => { f.txt = [...v].slice(0, 2).join('') || '💖'; }, 'emoji'));
+      if (f.shape === 'img') {
+        const im = el('select'); im.append(new Option('— escolha a imagem —', ''));
+        for (const i of LIB.imgs) im.append(new Option(i.name, i.id, false, i.id === f.img));
+        for (const id of Object.keys(proj.assets)) if (id.startsWith('u')) im.append(new Option('minha ' + id, id, false, id === f.img));
+        im.addEventListener('change', () => { const li = LIB.imgs.find((i) => i.id === im.value); if (li) proj.assets[li.id] = { data: li.data }; f.img = im.value || null; commit(); });
+        s.append(im);
+      }
+      s.append(slider('Quantidade', f.count, 1, 200, 1, (v) => { f.count = v; }), slider('Tamanho', f.size, 1, 200, 1, (v) => { f.size = v; }),
+        slider('Velocidade', f.speed, 0, 3000, 10, (v) => { f.speed = v; }), slider('Abertura°', f.spread, 0, 360, 1, (v) => { f.spread = v; }),
+        slider('Direção°', f.dir, -180, 180, 1, (v) => { f.dir = v; }), slider('Gravidade', f.grav, -3000, 3000, 10, (v) => { f.grav = v; }),
+        slider('Duração (s)', f.life, 0.05, 6, 0.05, (v) => { f.life = v; }), slider('Giro', f.spin, -20, 20, 0.1, (v) => { f.spin = v; }),
+        slider('Crescer', f.grow, -2, 4, 0.05, (v) => { f.grow = v; }));
+      s.append(btn('🗑 Apagar efeito', () => {
+        proj.fx = proj.fx.filter((x) => x !== f);
+        for (const k of ['slap', 'pull', 'squeeze']) if (proj.touch[k] === f.id) proj.touch[k] = null;
+        for (const sk of proj.skills) if (sk.fx === f.id) sk.fx = null;
+        for (const c of proj.clips) c.ev = c.ev.filter((e) => e.fx !== f.id || e.s || e.hit).map((e) => { if (e.fx === f.id) delete e.fx; return e; });
+        ED.fxSel = null; commit(); refresh();
+      }));
+    }
+    box.append(s);
+    // toque
+    const t = sec('👆 Efeitos de toque');
+    for (const [k, n] of [['slap', 'Tapa (toque)'], ['pull', 'Puxar (arrastar)'], ['squeeze', 'Apertar (segurar)']]) {
+      const l = el('label', 'num'); l.append(el('span', null, n)); const sel = el('select'); fxOptions(sel, proj.touch[k]);
+      sel.addEventListener('change', () => { proj.touch[k] = sel.value || null; commit(); }); l.append(sel); t.append(l);
+    }
+    box.append(t);
+    // habilidades
+    const h = sec('⚡ Habilidades (botões no Testar e no jogo)');
+    h.append(btn('➕ Nova habilidade', () => {
+      if (proj.skills.length >= M.LIM.skills) return toast('Máximo de habilidades.');
+      const ch = selChar();
+      proj.skills.push({ id: M.newId('k'), name: 'Habilidade', icon: '✨', clip: null, fx: proj.fx[0] ? proj.fx[0].id : null, s: 'pop', at: ch ? ch.id + '/_root' : null, push: 1, cd: 1 });
+      commit(); refresh();
+    }, null, 'wide'));
+    for (const sk of proj.skills) {
+      const b = el('div', 'bump');
+      const r1 = el('div', 'row2'); const ic = textIn(sk.icon, (v) => { sk.icon = [...v].slice(0, 2).join('') || '✨'; }); ic.style.width = '46px';
+      r1.append(ic, textIn(sk.name, (v) => { sk.name = v || 'Habilidade'; })); b.append(r1);
+      const mk = (label, sel, fn) => { const l = el('label', 'num'); l.append(el('span', null, label), sel); sel.addEventListener('change', () => { fn(sel.value || null); commit(); }); return l; };
+      const cs = el('select'); cs.append(new Option('— sem animação —', '')); for (const c of proj.clips) cs.append(new Option(c.name, c.id, false, c.id === sk.clip));
+      const fs = el('select'); fxOptions(fs, sk.fx);
+      const ss = el('select'); ss.append(new Option('— sem som —', '')); for (const n of M.SNDS) ss.append(new Option(n, n, false, n === sk.s));
+      const as = el('select'); atOptions(as, sk.at);
+      b.append(mk('Animação', cs, (v) => { sk.clip = v; }), mk('Efeito', fs, (v) => { sk.fx = v; }), mk('Som', ss, (v) => { sk.s = v; }), mk('Onde (efeito e empurrão)', as, (v) => { sk.at = v; }),
+        slider('Empurrão na física', sk.push, 0, 5, 0.05, (v) => { sk.push = v; }), slider('Recarga (s)', sk.cd, 0, 60, 0.5, (v) => { sk.cd = v; }));
+      const bt = el('div', 'btns'); bt.append(btn('▶ Usar', () => P.useSkill(sk)), btn('🗑', () => { proj.skills = proj.skills.filter((x) => x !== sk); commit(); refresh(); }));
+      b.append(bt); h.append(b);
+    }
+    box.append(h);
+  }
+  function renderFxSel() {
+    const s = $('#fxSel'); s.textContent = ''; fxOptions(s, ED.fxSel, '— efeito —');
+  }
+  $('#fxSel').addEventListener('change', (e) => { ED.fxSel = e.target.value || null; });
+  $('#fxAdd').addEventListener('click', () => {
+    const f = proj.fx.find((x) => x.id === $('#fxSel').value);
+    if (!f) return toast('Crie um efeito no modo ✨ Efeitos primeiro.');
+    const c = curClip(); if (c.ev.length >= M.LIM.ev) return;
+    const o = { t: snapT(P.t), fx: f.id }; if (trackKey()) o.at = trackKey();
+    c.ev.push(o); c.ev.sort((a, b) => a.t - b.t); P.emit(f, o.at ? P.atPoint(o.at, -1) : [proj.w / 2, proj.h / 2], true); commit(); ED.tlDirty = true;
+  });
+
+  /* ===================== gravar a jogada (vira animação editável) ===================== */
+  function toggleRec() {
+    if (!P.rec) { P.startRec(); P.playing = true; toast('⏺ Gravando: toque, puxe, use as habilidades e troque de animação.'); renderTest(); return; }
+    const n = proj.clips.filter((c) => c.name.startsWith('Gravação')).length + 1, clip = P.stopRec('Gravação ' + n);
+    if (!clip) { renderTest(); return toast('Gravação curta demais.'); }
+    const nk = proj.clips.reduce((a, c) => a + Object.values(c.tracks).reduce((b, k) => b + k.length, 0), 0) + Object.values(clip.tracks).reduce((b, k) => b + k.length, 0);
+    if (nk > M.LIM.keys || proj.clips.length >= M.LIM.clips) { renderTest(); return toast('Gravação grande demais (limite de chaves/animações).'); }
+    proj.clips.push(clip); P.clip = proj.clips.length - 1; P.t = 0; commit();
+    toast('Gravação salva como animação "' + clip.name + '" (' + clip.dur.toFixed(1) + 's). Edite no 🎞️ Animar.'); setMode('anim');
+  }
+
+  /* ===================== gerar movimento (animação por física) ===================== */
+  $('#genBtn').addEventListener('click', () => {
+    const tk = trackKey(); if (!tk) return toast('Selecione uma peça ou o personagem (🧍).');
+    const b = el('div');
+    const type = el('select');
+    [['r', 'Balançar (giro)'], ['y', 'Quicar (sobe e desce)'], ['x', 'Vai-e-vem (lado)'], ['s', 'Pulsar (escala)'], ['shake', 'Tremer / vibrar']].forEach(([v, n]) => type.append(new Option(n, v)));
+    const V = { amp: 8, n: 2, damp: false, phase: 0 };
+    const dmp = el('label', 'chk'), dc = el('input'); dc.type = 'checkbox'; dmp.append(dc, ' amortecido (como mola: começa forte e para)');
+    dc.addEventListener('change', () => { V.damp = dc.checked; });
+    b.append(el('p', 'muted', 'Cria as chaves sozinho na animação atual (' + curClip().name + '), em ' + (ED.sel.part === '_root' ? 'o personagem inteiro' : 'a peça selecionada') + '.'),
+      type, slider('Força (graus/pixels/%)', V.amp, 0, 60, 0.5, (v) => { V.amp = v; }), slider('Repetições', V.n, 1, 12, 1, (v) => { V.n = v; }),
+      slider('Atraso (fase)', V.phase, 0, 1, 0.05, (v) => { V.phase = v; }), dmp,
+      btn('⚙️ Gerar', () => {
+        const c = curClip(), d = c.dur, ty = type.value, base = sampled(tk, 0);
+        delete c.tracks[tk];
+        if (ty === 'shake') {
+          for (let i = 0; i <= Math.round(d * FPS); i++) { const t = i / FPS, a = V.damp ? V.amp * Math.exp((-3 * t) / d) : V.amp; setKey(tk, t, { x: base.x + (i % 2 ? 1 : -1) * a * 0.3, y: base.y + (Math.random() - 0.5) * a * 0.2, e: 'linear' }); }
+        } else {
+          const steps = V.n * 2;
+          for (let i = 0; i <= steps; i++) {
+            const t = (((i / steps) + V.phase / steps) % 1.0001) * d, sign = i % 2 ? 1 : -1, a = (V.damp ? V.amp * Math.exp((-3 * i) / steps) : V.amp) * (i === 0 || i === steps ? (V.damp ? 1 : 1) : 1);
+            const v = ty === 'r' ? { r: base.r + sign * a } : ty === 'x' ? { x: base.x + sign * a } : ty === 'y' ? { y: base.y - (i % 2 ? a : 0) } : { sx: base.sx * (1 + (i % 2 ? a / 100 : 0)), sy: base.sy * (1 + (i % 2 ? a / 100 : 0)) };
+            setKey(tk, Math.min(d, t), Object.assign(v, { e: 'ease' }));
+          }
+          if (c.loop) { const ks = c.tracks[tk]; const f = Object.assign({}, ks[0], { t: d }); ks.push(f); ks.sort((a, b2) => a.t - b2.t); }
+        }
+        commit(); refresh(); $('#modal').hidden = true; P.playing = true; $('#tPlay').textContent = '⏸';
+      }, null, 'wide'));
+    modal('⚙️ Gerar movimento', b);
+  });
+
+  /* ===================== editor de brinquedos ===================== */
+  function drawToy(T) {
+    const L = T.len, W = T.thick, cv = L * 0.25 * T.curve;
+    const baseH = T.base === 'handle' ? W * 1.4 : T.base === 'ring' ? W * 1.1 : T.base === 'flat' ? W * 0.4 : 4;
+    const pad = 6, cw = Math.ceil(Math.max(W * (T.base === 'flat' ? 1.7 : 1.4), W * 1.4 + Math.abs(cv) * 2) + pad * 2), ch = Math.ceil(L + baseH + W * 0.3 + pad * 2);
+    const c = el('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d');
+    const cx = cw / 2 - cv / 2, y0 = ch - pad - baseH, N = 40;
+    const P2 = []; for (let i = 0; i <= N; i++) { const t = i / N; P2.push([cx + cv * t * t, y0 - L * t, (W / 2) * (1 - T.taper * t) * (T.tip === 'bulb' && t > 0.8 ? 1 + (t - 0.8) * 1.6 : 1)]); }
+    const gr = g.createLinearGradient(cx - W, 0, cx + W, 0);
+    gr.addColorStop(0, T.color); gr.addColorStop(0.35, T.color2); gr.addColorStop(0.6, T.color); gr.addColorStop(1, '#2a0d24');
+    g.globalAlpha = T.alpha; g.fillStyle = gr;
+    // base
+    if (T.base === 'flat') { g.beginPath(); g.ellipse(cx, y0 + baseH * 0.5, W * 0.85, baseH * 0.55, 0, 0, 6.283); g.fill(); }
+    else if (T.base === 'ring') { g.strokeStyle = gr; g.lineWidth = W * 0.22; g.beginPath(); g.arc(cx, y0 + baseH * 0.5, W * 0.4, 0, 6.283); g.stroke(); }
+    else if (T.base === 'handle') { g.beginPath(); g.roundRect(cx - W * 0.33, y0 - 2, W * 0.66, baseH, W * 0.2); g.fill(); }
+    // corpo
+    g.beginPath();
+    P2.forEach(([x, y, r], i) => (i ? g.lineTo(x - r, y) : g.moveTo(x - r, y)));
+    const [tx, ty, tr] = P2[N];
+    if (T.tip === 'point') g.lineTo(tx, ty - tr * 1.6);
+    else if (T.tip === 'flat') { g.lineTo(tx - tr, ty); g.lineTo(tx + tr, ty); }
+    else g.arc(tx, ty, tr, Math.PI, 0);
+    for (let i = N; i >= 0; i--) g.lineTo(P2[i][0] + P2[i][2], P2[i][1]);
+    g.closePath(); g.fill();
+    // anéis
+    g.strokeStyle = 'rgba(40,10,40,0.35)'; g.lineWidth = Math.max(1, W * 0.05);
+    for (let k = 1; k <= T.ridges; k++) { const [x, y, r] = P2[Math.round((k / (T.ridges + 1)) * N * 0.9)]; g.beginPath(); g.ellipse(x, y, r, r * 0.22, 0, 0, Math.PI); g.stroke(); }
+    // brilho
+    g.globalAlpha = T.alpha * T.gloss * 0.7; g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, W * 0.1); g.lineCap = 'round';
+    g.beginPath(); P2.slice(4, N - 3).forEach(([x, y, r], i) => (i ? g.lineTo(x - r * 0.45, y) : g.moveTo(x - r * 0.45, y))); g.stroke();
+    return c;
+  }
+  function toyChar(T, data, w, h) {
+    const id = M.newId('t');
+    const clips = [
+      { name: 'Vai-e-vem', dur: 0.6, loop: true, tracks: { corpo: [{ t: 0, y: 0 }, { t: 0.3, y: -T.len * 0.3 }, { t: 0.6, y: 0 }] }, ev: [] },
+      { name: 'Vibrar', dur: 0.25, loop: true, tracks: { corpo: Array.from({ length: 7 }, (_, i) => ({ t: (i / 6) * 0.25, x: i % 2 ? 1.5 : -1.5, e: 'linear' })) }, ev: [] },
+      { name: 'Girar', dur: 1.2, loop: true, tracks: { corpo: [{ t: 0, r: -15 }, { t: 0.6, r: 15 }, { t: 1.2, r: -15 }] }, ev: [] },
+    ];
+    return { id, name: 'Brinquedo', group: 'Objetos', assets: { [id]: data }, keepIdle: true,
+      parts: [{ id: 'corpo', name: 'corpo', imgs: [id], x: -w / 2, y: -h, w, h, px: w / 2, py: h, parent: null, z: 2, vis: true, grid: [2, 6], sway: 0, bumps: [], toy: T }], clips };
+  }
+  $('#bToy').addEventListener('click', () => {
+    const q = selPart(), editing = q && q.toy ? q : null;
+    const T = M.toyParams(editing ? editing.toy : {});
+    const b = el('div'); const prev = el('canvas', 'prev');
+    const redraw = () => { const c = drawToy(T); prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0); prev.style.height = Math.min(260, c.height) + 'px'; prev.style.width = 'auto'; };
+    const sel = (label, opts, key) => { const l = el('label', 'num'); const s = el('select'); opts.forEach(([v, n]) => s.append(new Option(n, v, false, T[key] === v))); s.addEventListener('change', () => { T[key] = s.value; redraw(); }); l.append(el('span', null, label), s); return l; };
+    const col = (key) => { const i = el('input'); i.type = 'color'; i.value = T[key]; i.addEventListener('input', () => { T[key] = i.value; redraw(); }); return i; };
+    const sl = (label, key, a, z, st) => { const l = slider(label, T[key], a, z, st, (v) => { T[key] = v; redraw(); }); l.querySelector('input').addEventListener('change', (e) => e.stopImmediatePropagation(), true); return l; };
+    const r = el('div', 'row2'); r.append(sel('Ponta', [['round', 'redonda'], ['point', 'fina'], ['bulb', 'cabeçuda'], ['flat', 'reta']], 'tip'),
+      sel('Base', [['none', 'sem'], ['flat', 'ventosa'], ['ring', 'argola'], ['handle', 'cabo']], 'base'), col('color'), col('color2'));
+    b.append(prev, r, sl('Comprimento', 'len', 40, 600, 1), sl('Grossura', 'thick', 6, 160, 1), sl('Curva', 'curve', -1, 1, 0.01), sl('Afinar na ponta', 'taper', 0, 0.8, 0.01),
+      sl('Anéis', 'ridges', 0, 12, 1), sl('Transparência', 'alpha', 0.15, 1, 0.01), sl('Brilho', 'gloss', 0, 1, 0.01));
+    const make = async () => {
+      const c = drawToy(T), data = c.toDataURL('image/png');
+      if (editing) {
+        const aid = editing.imgs[0]; proj.assets[aid] = { data }; const k = c.width / editing.w;
+        editing.toy = M.toyParams(T); const ax = editing.x + editing.px, ay = editing.y + editing.py;
+        editing.w = c.width; editing.h = c.height; editing.px = c.width / 2; editing.py = c.height; editing.x = ax - editing.px; editing.y = ay - editing.py;
+        void k; await P.load(proj); commit(); refresh(); toast('Brinquedo atualizado.');
+      } else { await addChar(toyChar(M.toyParams(T), data, c.width, c.height), { s: 1 }); toast('Brinquedo criado: gire com ↻ no 🧩 Montar (personagem 🧍) e use Vai-e-vem/Vibrar/Girar.'); }
+      $('#modal').hidden = true;
+    };
+    b.append(btn(editing ? '✔ Atualizar brinquedo' : '🧸 Criar brinquedo', make, null, 'wide'),
+      btn('📁 Usar meu PNG como brinquedo', () => { ED.toyPng = true; $('#fileAnim').click(); }, null, 'wide'),
+      el('p', 'muted', 'O ponto de encaixe é a base (pivô). Os movimentos andam na direção da ponta, então é só girar o brinquedo.'));
+    modal(editing ? '🧸 Editar brinquedo' : '🧸 Novo brinquedo', b); redraw();
+  });
+
+  /* ===================== animar imagem (importar uma imagem e dar vida) ===================== */
+  function removeBg(img, tol) { // inunda a partir da borda com cores parecidas
+    const w = img.width, h = img.height, d = img.data, seen = new Uint8Array(w * h), q = new Int32Array(w * h);
+    let qh = 0, qt = 0; const t2 = (tol * 2.2) ** 2;
+    const push = (i) => { if (!seen[i]) { seen[i] = 1; q[qt++] = i; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (qh < qt) {
+      const i = q[qh++], x = i % w, o = i * 4; d[o + 3] = 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < w * (h - 1) ? i + w : -1]) {
+        if (j < 0 || seen[j]) continue;
+        const p = j * 4, dr = d[p] - d[o], dg = d[p + 1] - d[o + 1], db = d[p + 2] - d[o + 2];
+        if (d[p + 3] < 128 || dr * dr + dg * dg + db * db < t2) push(j);
+      }
+    }
+  }
+  const PRESETS_IMG = {
+    'Respirar': { dur: 2.4, tracks: { _root: [{ t: 0, sy: 1 }, { t: 1.2, sy: 1.015 }, { t: 2.4, sy: 1 }] } },
+    'Twerk': { dur: 0.5, tracks: { _root: [{ t: 0, y: 0, r: -2 }, { t: 0.25, y: -7, r: 2 }, { t: 0.5, y: 0, r: -2 }] }, ev: [{ t: 0.25, s: 'slap' }] },
+    'Pounding': { dur: 0.6, tracks: { _root: [{ t: 0, y: 0, sy: 1 }, { t: 0.12, y: -5, sy: 0.96, e: 'out' }, { t: 0.6, y: 0, sy: 1 }] }, ev: [{ t: 0.1, s: 'slap' }] },
+    'Rebolar': { dur: 1.2, tracks: { _root: [{ t: 0, r: -4 }, { t: 0.6, r: 4 }, { t: 1.2, r: -4 }] } },
+    'Quicar': { dur: 0.7, tracks: { _root: [{ t: 0, y: 0, sy: 1 }, { t: 0.25, y: -28, sy: 1.03, e: 'in' }, { t: 0.5, y: 0, sy: 0.93 }, { t: 0.7, y: 0, sy: 1 }] }, ev: [{ t: 0.5, s: 'thump' }] },
+  };
+  function animWizard(srcData, name) {
+    const b = el('div'); const img = new Image(); const prev = el('canvas', 'prev');
+    const V = { tol: 0, glutes: true, chest: false, clips: { Respirar: true, Twerk: true, Pounding: true, Rebolar: false, Quicar: false } };
+    let out = null;
+    const redo = () => {
+      if (!img.width) return;
+      const k = Math.min(1, MAX_IMG / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+      const c = el('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h); if (V.tol > 0) removeBg(d, V.tol);
+      let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d.data[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+      g.putImageData(d, 0, 0);
+      const cw = x1 - x0 + 1, chh = y1 - y0 + 1; const o = el('canvas'); o.width = cw; o.height = chh; o.getContext('2d').drawImage(c, x0, y0, cw, chh, 0, 0, cw, chh);
+      out = o; prev.width = cw; prev.height = chh; const pg = prev.getContext('2d'); pg.drawImage(o, 0, 0);
+      pg.strokeStyle = '#ffd166'; pg.lineWidth = Math.max(2, cw / 150);
+      for (const [x, y, rx, ry] of areas(cw, chh)) { pg.beginPath(); pg.ellipse(x, y, rx, ry, 0, 0, 6.283); pg.stroke(); }
+      prev.style.width = '100%'; prev.style.height = 'auto';
+    };
+    const areas = (w, h) => [...(V.glutes ? [[0.36 * w, 0.58 * h, 0.15 * w, 0.17 * h], [0.64 * w, 0.58 * h, 0.15 * w, 0.17 * h]] : []),
+      ...(V.chest ? [[0.4 * w, 0.3 * h, 0.1 * w, 0.08 * h], [0.6 * w, 0.3 * h, 0.1 * w, 0.08 * h]] : [])];
+    img.onload = redo; img.src = srcData;
+    const chk = (label, get, set) => { const l = el('label'); const i = el('input'); i.type = 'checkbox'; i.checked = get(); i.addEventListener('change', () => { set(i.checked); redo(); }); l.append(i, label); return l; };
+    const chips = el('div', 'chips'); for (const n of Object.keys(PRESETS_IMG)) chips.append(chk(n, () => V.clips[n], (v) => { V.clips[n] = v; }));
+    const areasRow = el('div', 'chips'); areasRow.append(chk('🍑 2 áreas em baixo (glúteos)', () => V.glutes, (v) => { V.glutes = v; }), chk('2 áreas em cima (peito)', () => V.chest, (v) => { V.chest = v; }));
+    const sl = slider('Recortar fundo (0 = não)', 0, 0, 60, 1, (v) => { V.tol = v; clearTimeout(sl.h); sl.h = setTimeout(redo, 120); });
+    b.append(prev, sl, el('small', 'muted', 'Física (amarelo = áreas; ajuste depois no 🍑 Física):'), areasRow, el('small', 'muted', 'Animações prontas:'), chips,
+      btn('✨ Animar esta imagem', async () => {
+        if (!out) return;
+        const w = out.width, h = out.height, k = Math.min(1, 400 / Math.max(w, h)), id = M.newId('u');
+        const src = { id, name: (name || 'Imagem').slice(0, 40), assets: { [id]: out.toDataURL('image/png') }, keepIdle: false,
+          parts: [{ id: 'corpo', name: 'corpo', imgs: [id], x: -w / 2, y: -h, w, h, px: w / 2, py: h, parent: null, z: 0, vis: true, grid: [12, 12], sway: 0,
+            bumps: areas(w, h).map(([x, y, rx, ry]) => ({ cx: x, cy: y, rx, ry, a: 0, f: 0.35, m: 1 })) }],
+          clips: Object.keys(PRESETS_IMG).filter((n) => V.clips[n]).map((n) => Object.assign({ name: n, loop: true, ev: [] }, JSON.parse(JSON.stringify(PRESETS_IMG[n])))) };
+        void k; await addChar(src); $('#modal').hidden = true; setMode('phys');
+        toast('Pronto! Ajuste as áreas de física (arraste os pontos) e teste no ▶.');
+      }, null, 'wide'));
+    modal('🖼️ Animar imagem', b);
+  }
+  $('#bAnimImg').addEventListener('click', () => { ED.toyPng = false; $('#fileAnim').click(); });
+  $('#fileAnim').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 30e6) return toast('Use PNG, JPG ou WEBP de até 30 MB.');
+    const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+    if (ED.toyPng) {
+      ED.toyPng = false; const im = await fileToPng(f).catch((er) => toast(er.message)); if (!im) return;
+      await addChar(toyChar(M.toyParams({ len: im.h }), im.data, im.w, im.h), { s: 1 });
+      const ch = proj.chars[proj.chars.length - 1]; delete ch.parts[0].toy; $('#modal').hidden = true; refresh(); return;
+    }
+    animWizard(data, f.name.replace(/\.[^.]+$/, ''));
+  });
+
+  /* ===================== biblioteca de imagens ===================== */
+  async function userImgs() { return DB.all('imgs').catch(() => []); }
+  function imgActions(im) {
+    const b = el('div'); const p = el('img', 'prev'); p.src = im.data; p.alt = '';
+    const useAsset = () => { const id = im.id.startsWith('im_') ? im.id : 'u' + im.id.replace(/[^A-Za-z0-9]/g, '').slice(-20); proj.assets[id] = { data: im.data }; return id; };
+    b.append(p,
+      btn('🖼️ Usar como fundo', async () => { proj.bg.asset = useAsset(); await P.load(proj); commit(); $('#modal').hidden = true; }, null, 'wide'),
+      btn('✨ Animar esta imagem (física + animações)', () => animWizard(im.data, im.name), null, 'wide'),
+      btn('🧩 Virar peça do personagem selecionado', async () => {
+        const ch = selChar(); if (!ch) return toast('Selecione um personagem.');
+        const id = useAsset(), i2 = new Image(); i2.src = im.data; await i2.decode().catch(() => {});
+        const w = i2.width || 64, h = i2.height || 64, pid = M.newId('p');
+        ch.parts.push({ id: pid, name: im.name.slice(0, 40), imgs: [id], x: -w / 2, y: -h, w, h, px: w / 2, py: h / 2, parent: null, z: ch.parts.length, vis: true, grid: [4, 4], sway: 0, bumps: [] });
+        ED.sel = { char: ch.id, part: pid, bump: -1 }; await P.load(proj); commit(); refresh(); $('#modal').hidden = true;
+      }, null, 'wide'),
+      btn('✨ Usar no efeito selecionado', () => {
+        const f = proj.fx.find((x) => x.id === ED.fxSel); if (!f) return toast('Selecione um efeito no modo ✨ Efeitos.');
+        f.shape = 'img'; f.img = useAsset(); commit(); refresh(); $('#modal').hidden = true;
+      }, null, 'wide'));
+    modal(im.name, b);
+  }
+  $('#fileLibImg').addEventListener('change', async (e) => {
+    const files = [...e.target.files].slice(0, 40); e.target.value = '';
+    for (const f of files) { try { const im = await fileToPng(f); const id = M.newId('l'); await DB.put('imgs', id, { id, name: im.name, data: im.data }); } catch (er) { toast(er.message); } }
+    renderLib();
   });
 
   /* ===================== teclado ===================== */
@@ -932,7 +1309,7 @@
   });
 
   /* ===================== laço ===================== */
-  function refresh() { renderTools(); renderClips(); renderInsp(); renderTest(); hint(); ED.tlDirty = true; $('#tPlay').textContent = P.playing ? '⏸' : '▶'; }
+  function refresh() { renderTools(); renderClips(); renderFxSel(); renderInsp(); renderTest(); hint(); ED.tlDirty = true; $('#tPlay').textContent = P.playing ? '⏸' : '▶'; }
   let lastT = performance.now(), lastInspT = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -940,6 +1317,7 @@
     if (Math.round(r.width * P.dpr) !== stage.width || Math.round(r.height * P.dpr) !== stage.height) { P.resize(); if (P.proj) P.fit(); }
     P.update(dt); P.render(); drawOverlay();
     if (P.playing || ED.tlDirty) { drawTimeline(); ED.tlDirty = false; }
+    if (ED.mode === 'test') { const now2 = performance.now() / 1000; document.querySelectorAll('#testbar .skill').forEach((b) => { const k = proj.skills.find((v) => v.id === b.dataset.sk); const left = Math.max(0, (ED.cd[b.dataset.sk] || 0) - now2); b.lastChild.style.width = k && k.cd ? (100 * left / k.cd) + '%' : '0'; }); if (P.rec) $('#testbar .rec').textContent = '⏹ Parar e salvar (' + P.rec.t.toFixed(1) + 's)'; }
     if (!P.playing && ED.mode === 'anim' && now - lastInspT > 250 && !drag && !document.activeElement.matches('#insp input')) { lastInspT = now; }
     requestAnimationFrame(frame);
   }

@@ -15,8 +15,8 @@ para sprite sheet.
 
 | Lugar | O que tem |
 |---|---|
-| **Topo** | 📄 Novo · 📂 Abrir · 💾 Salvar · 📤 Exportar · ↶ ↷ desfazer/refazer · modos **🧩 Montar / 🎞️ Animar / 🍑 Física / ▶ Testar** · ❓ Ajuda |
-| **Esquerda (biblioteca)** | **Personagens** (todos os do jogo), **Cenários** (cenas prontas e fundos) e **Meus** (os seus) |
+| **Topo** | 📄 Novo · 📂 Abrir · 💾 Salvar · 📤 Exportar · ↶ ↷ desfazer/refazer · 🖼️ Animar imagem · 🧸 Brinquedo · modos **🧩 Montar / 🎞️ Animar / 🍑 Física / ✨ Efeitos / ▶ Testar** · ❓ Ajuda |
+| **Esquerda (biblioteca)** | **Personagens** (todos os do jogo), **Cenários** (cenas prontas e fundos), **Imagens** (ícones, objetos e sprites do jogo + as suas) e **Meus** (seus personagens) |
 | **Meio** | O palco (a área tracejada é o quadro da cena), as ferramentas à direita e a **linha do tempo** embaixo |
 | **Direita (inspetor)** | Ajustes da cena, dos personagens, da peça selecionada e da chave |
 
@@ -36,6 +36,13 @@ No celular, a vista fica em cima e os painéis ficam embaixo (role a tela).
 - **Objetos:** brinquedo rosa, monstro, namorado, cilindro e parceiro (silhueta).
 
 Cada um já vem com animações (Respirar, Piscar, Acenar, Pular, Rebolar, Quicar, Twerk, Pounding, Engatinhar, Esfregar louça...).
+
+**Cenários do jogo:** Quarto, Quarto à noite, Banheiro, Sala (sofá), Corrida, Quarto escuro (monstro), Trincheira, Mapa,
+Casa da Clarise, Mina (entrada), Mina, Cortina da Camila e Cozinha da Clarise.
+
+**Imagens:** os ícones do jogo (mão, coração, explosão...), rubor, monstro, namorado, brinquedo, Nyx deitada e os cenários.
+Em **📁 Adicionar imagens…** você guarda as suas (ficam neste navegador; botão direito apaga). Ao tocar numa imagem:
+usar como fundo, **animar a imagem**, virar peça do personagem selecionado ou usar no efeito selecionado.
 
 **Cenários → Cenas prontas:** Quarto: Nyx · Sala: Nyx no sofá · Fuckable Ass (Nyx + cilindro, sincronizados) ·
 Cozinha: Clarise · Cortina: Camila · Mina: Camila · Casa Mágica: Lyra + parceiro.
@@ -119,13 +126,78 @@ Cada peça aceita até 6 áreas. A física reage sozinha a qualquer movimento da
 
 ---
 
+## 5b. Limites da física (cena toda)
+
+No modo **🍑 Física**, no alto do painel, ficam os limites que valem para todas as áreas:
+
+| Ajuste | O que faz |
+|---|---|
+| **Dureza** | Desmarque "usar a firmeza de cada área" para controlar a cena toda: 0 = mole, **1 = parado** (não mexe nada) |
+| **Deformação máxima** | 0 a 8×. Valores altos deixam a imagem deformar até o limite |
+| **Força** | 0 a 5×. Multiplica tapas, puxões, habilidades e a inércia |
+| **Velocidade da física** | 0,1 a 3×. Física em câmera lenta ou acelerada |
+
+Atalhos prontos: 🪨 Parado · 💪 Durinha · 🍑 Normal · 🍮 Mole · 🌊 Máximo.
+
+## 5c. Efeitos, toque e habilidades (modo ✨ Efeitos)
+
+- **Efeitos (partículas):** em **➕ Novo efeito**, escolha um modelo (Corações, Brilhos, Gotas, Estrelas, Onda de impacto, Marca de mão, Emoji) e ajuste:
+  - forma (coração, estrela, brilho, gota, bolinha, onda, emoji/texto ou imagem) e duas cores;
+  - quantidade, tamanho, velocidade, abertura, direção, gravidade, duração, giro e crescer.
+
+  Toque no palco para ver o resultado.
+- **Efeitos de toque:** escolha qual efeito sai no **tapa**, no **puxar** e no **apertar**.
+- **Na animação:** no 🎞️ Animar, escolha o efeito ao lado de **✨＋** e solte-o no tempo atual. Ele sai na peça selecionada.
+- **Habilidades:** **➕ Nova habilidade** junta animação + efeito + som + **empurrão na física** (sacode as áreas do personagem/peça escolhido), com ícone, nome e **recarga** em segundos.
+  Viram botões no ▶ Testar e no jogo (🎬 Minhas cenas), com a barrinha amarela da recarga.
+
+## 5d. ⚙️ Gerar movimento (animação por física)
+
+No 🎞️ Animar, selecione a peça (ou o 🧍 personagem) e toque em **⚙️ Gerar**. Escolha:
+- **Balançar** (giro), **Quicar**, **Vai-e-vem**, **Pulsar** ou **Tremer/vibrar**;
+- força, repetições e atraso (fase);
+- **amortecido**: começa forte e vai parando, como uma mola.
+
+As chaves são criadas sozinhas na animação atual e você pode editá-las depois.
+
+## 5e. 🧸 Brinquedos
+
+**🧸 Brinquedo** abre o editor:
+- **Forma:** ponta (redonda, fina, cabeçuda ou reta), base (sem, ventosa, argola ou cabo), comprimento, grossura, curva, afinar na ponta e anéis;
+- **Visual:** duas cores, transparência e brilho, com prévia ao vivo;
+- **📁 Usar meu PNG como brinquedo:** troca a forma por uma imagem sua.
+
+Detalhes:
+- O brinquedo já vem com as animações **Vai-e-vem**, **Vibrar** e **Girar**.
+- O **ponto de encaixe** é a base (pivô). Os movimentos andam na direção da ponta: no 🧩 Montar, selecione o 🧍 do brinquedo e gire com **↻** (ou use o campo giro°).
+- Para mudar depois, selecione a peça do brinquedo e toque em **🧸 Editar**.
+
+## 5f. 🖼️ Animar imagem
+
+Use **🖼️ Animar imagem** (ou toque numa imagem da biblioteca). Escolha uma imagem e:
+1. **Recortar fundo:** tira a cor da borda (0 = não recorta) e corta as sobras.
+2. **Física:** 2 áreas nos glúteos e/ou 2 no peito (aparecem em amarelo na prévia).
+3. **Animações prontas:** Respirar, Twerk, Pounding, Rebolar e Quicar.
+4. **✨ Animar esta imagem:** ela entra na cena e o Animador abre o 🍑 Física para você ajustar as áreas.
+
 ## 6. Testar (modo ▶ Testar)
 
 Ele funciona como no jogo:
 - os botões embaixo tocam cada animação;
 - **Velocidade** de 0,25× a 3×;
 - **Firmeza** geral (ou **↺ do arquivo** para usar a firmeza de cada área);
-- toque = tapa, arrastar = puxar, segurar = apertar.
+- toque = tapa, arrastar = puxar, segurar = apertar;
+- botões das **habilidades** (com recarga).
+
+### ⏺ Gravar jogada
+Toque em **⏺ Gravar jogada** e faça tudo: trocar de animação, tapas, puxões, apertos, habilidades e velocidade.
+Ao tocar em **⏹ Parar e salvar**, tudo vira uma **animação nova e editável** ("Gravação 1"...).
+- As poses viram chaves, simplificadas automaticamente.
+- Tapas viram marcas ✋ na linha do tempo.
+- Puxões e apertos viram trilhas das áreas de física.
+- Efeitos viram ✨ e sons viram ♪.
+
+Ela toca igual no jogo.
 
 ---
 
@@ -163,6 +235,7 @@ Escolha a **animação**, o **tamanho** e os **quadros por segundo** na janela d
 
 - 12 personagens por cena, 80 peças por personagem, 8 imagens por peça e 6 áreas de física por peça.
 - 40 animações por cena, de até 120 s cada, e 6000 chaves no total.
+- 40 efeitos e 24 habilidades por cena; até 400 partículas na tela ao mesmo tempo.
 - Até 8 MB por imagem e 80 MB por arquivo.
 
 O Animador e o jogo **conferem todo arquivo aberto**:
@@ -222,6 +295,15 @@ Um arquivo .moa não executa nada: ele contém só dados.
 - **bumps:** `cx`, `cy` = centro; `rx`, `ry` = raios; `a` = ângulo; `f` = firmeza 0..1; `m` = peso.
 - **sway:** 0..3.
 - **Trilha `_root`:** move o personagem inteiro.
+- **Trilha `"c1/p1#0"`:** área de física 0 da peça (gravada): `x`, `y` = puxão; `r` = aperto; `a` = 1 segurando, 0 solto.
+- **Eventos (`ev`):** `{ "t", "s"?: som, "fx"?: id do efeito, "at"?: "c1/p1", "hit"?: { "b", "vx", "vy", "vs" } }`.
+- **Personagem:** `r` = giro em graus.
+- **Peça de brinquedo:** `toy` = `{ len, thick, curve, tip, base, ridges, taper, color, color2, alpha, gloss }`.
+- **Cena:**
+  - `phys` = `{ firm (null ou 0..1), soft 0..8, force 0..5, speed 0.1..3 }`;
+  - `fx` = lista de efeitos;
+  - `touch` = `{ slap, pull, squeeze }` (ids de efeito);
+  - `skills` = `[{ id, name, icon, clip, fx, s, at, push, cd }]`.
 - **Sons (`ev`):** `slap`, `thump`, `sigh`, `kiss`, `pop` ou `moan`.
 
 ---
@@ -233,5 +315,6 @@ Um arquivo .moa não executa nada: ele contém só dados.
 | `game/moa_anim.js` | Motor: leitura segura (`sanitize`), pose, física e WebGL. É o mesmo no jogo e no Animador. |
 | `game/scenes.js` | 🎬 Minhas cenas no jogo (IndexedDB `moa-cenas`). |
 | `editor/animador.html`, `.css`, `.js` | O Animador (para desenvolver: abra `editor/animador.html` direto). |
+| `tools/capture_bgs.js` | Fotografa os cenários do jogo sem a personagem (art/bgs). Rode depois de `build_game.py`. |
 | `tools/editor_assets.py` | Gera `editor/assets.js` com os personagens do jogo desmontados (rode de novo quando a arte mudar). |
 | `tools/build_editor.py` | Gera `game/dist/animador.html`, um arquivo único com CSP por hash e sem rede. |

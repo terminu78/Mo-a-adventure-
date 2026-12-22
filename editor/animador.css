@@ -16,7 +16,8 @@ body { display: grid; height: 100vh; grid-template: "top top top" auto "lib cent
 #modes { margin-left: auto; }
 #lib { grid-area: lib; display: flex; flex-direction: column; border-right: 1px solid #33245c; min-height: 0; }
 #lib .tabs { display: flex; gap: 2px; padding: 4px; }
-#lib .tabs button { flex: 1; padding: 4px 2px; font-size: 12px; }
+#lib .tabs { flex-wrap: wrap; }
+#lib .tabs button { flex: 1 1 45%; padding: 4px 2px; font-size: 12px; }
 #libList { overflow: auto; padding: 4px; flex: 1; }
 #libList h4 { margin: 10px 2px 4px; color: #ff9ad8; font-size: 12px; }
 #libList .item { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; margin-bottom: 4px; padding: 4px; position: relative; }
@@ -27,7 +28,7 @@ body { display: grid; height: 100vh; grid-template: "top top top" auto "lib cent
 
 #center { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #view { position: relative; flex: 1; min-height: 200px; }
-#stage, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#stage, #fxl, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #overlay { touch-action: none; cursor: crosshair; }
 #tools { position: absolute; right: 6px; top: 6px; display: flex; flex-direction: column; gap: 4px; }
 #tools button { width: 34px; height: 34px; padding: 0; font-size: 16px; }
@@ -94,3 +95,16 @@ button.wide { width: 100%; padding: 7px; margin-top: 4px; }
   #modes { margin-left: 0; }
   #top .logo { width: 100%; }
 }
+
+#fxl { pointer-events: none; }
+.imggrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.imggrid button { padding: 2px; display: flex; flex-direction: column; align-items: center; font-size: 10px; gap: 2px; }
+.imggrid img { width: 100%; height: 54px; object-fit: contain; image-rendering: pixelated; background: #0e0a1c; border-radius: 4px; }
+.prev { width: 100%; max-height: 280px; object-fit: contain; background: repeating-conic-gradient(#2a2148 0 25%, #1a1430 0 50%) 0 0 / 16px 16px; border-radius: 8px; image-rendering: pixelated; }
+canvas.prev { display: block; margin: 0 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips label { background: #2e2150; border-radius: 12px; padding: 3px 8px; display: flex; gap: 4px; align-items: center; }
+#testbar .rec.on { background: #e33; color: #fff; border-color: #e33; }
+#testbar .skill { position: relative; overflow: hidden; }
+#testbar .skill i { position: absolute; left: 0; bottom: 0; height: 3px; background: #ffd166; }
+.fxitem.on { border-color: #ffd166; }

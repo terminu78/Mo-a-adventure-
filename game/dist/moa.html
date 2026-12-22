@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-JvmZa+LgJ2FyN7IFHIizqjgdG/fFrp6K24H0RmnR+Vc='; script-src 'sha256-O0QrLWnMvhvGmuFlyP5/PD353ZQowjrX2TTUolshTZQ=' 'sha256-Ay573s7Eg8fDgRSglqR+VWqO9hudKn4Z8BUuix/5ih8=' 'sha256-rw1Ydqpr5R1fIWyBjdvjQhxCLYtHN3rwRcJrDNTSnzM=' 'sha256-y+VBuVbN/zQftfXiTb6+ASD7vBVxndsiHFOp5mPoqFI=' 'sha256-I7u40IlX77d3uNUIPBArcUTB/OxavLHWPGKhLrGbby0=' 'sha256-pwE29uuaLTekPPHE1XdB+wR1rssixVb074WlyHd41mw=' 'sha256-XQh49s8iwg3iUX4yoSTkX1Ku0AzX5UicMyungW/zjgA='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-xvcIX+siwqAt1kng/bgLDC1IQUWFfoqQXCoIgXWcS9E='; script-src 'sha256-O0QrLWnMvhvGmuFlyP5/PD353ZQowjrX2TTUolshTZQ=' 'sha256-Ay573s7Eg8fDgRSglqR+VWqO9hudKn4Z8BUuix/5ih8=' 'sha256-rw1Ydqpr5R1fIWyBjdvjQhxCLYtHN3rwRcJrDNTSnzM=' 'sha256-8WpsHIS4CbiRQwprzjEOK9nx/7NNZ4KVZuWISPFzKF8=' 'sha256-wQNzLRqb/MaK0nrCJop/oZ1hdCKOURIM/CXh4DkXia4=' 'sha256-pwE29uuaLTekPPHE1XdB+wR1rssixVb074WlyHd41mw=' 'sha256-XQh49s8iwg3iUX4yoSTkX1Ku0AzX5UicMyungW/zjgA='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Moa Adventure</title>
 <style>* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -163,6 +163,9 @@ button span { display: block; font-size: 20px; }
 #scenes .scrow button { grid-row: 1 / 3; }
 #scenes .scview { flex: 1; position: relative; min-height: 0; }
 #scenes .scview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#scenes .scview canvas.scfx { pointer-events: none; }
+#scenes .skill { position: relative; overflow: hidden; }
+#scenes .skill i { position: absolute; left: 0; bottom: 0; height: 3px; background: #ffd166; }
 #scenes .scbar { padding: 6px; background: #241848; display: flex; flex-direction: column; gap: 6px; }
 #scenes .scacts { display: flex; flex-wrap: wrap; gap: 5px; }
 #scenes .scacts button.on { background: #ff7ad0; color: #22102e; }
@@ -709,10 +712,13 @@ window.MoaPartner = (() => {
 'use strict';
 window.MoaAnim = (() => {
   const VER = 1;
-  const LIM = { chars: 12, parts: 80, imgs: 8, clips: 40, keys: 6000, ev: 300, bumps: 6, assets: 160, img: 8e6, total: 80e6, name: 40, dur: 120 };
+  const LIM = { fx: 40, skills: 24, chars: 12, parts: 80, imgs: 8, clips: 40, keys: 6000, ev: 300, bumps: 6, assets: 160, img: 8e6, total: 80e6, name: 40, dur: 120 };
   const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
   const SNDS = ['slap', 'thump', 'sigh', 'kiss', 'pop', 'moan'];
   const EASES = ['linear', 'ease', 'in', 'out', 'step'];
+  const SHAPES = ['heart', 'star', 'spark', 'drop', 'circle', 'ring', 'text', 'img'];
+  const TIPS = ['round', 'point', 'bulb', 'flat'], BASES = ['none', 'flat', 'ring', 'handle'];
+  const COLOR = (v, d) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const num = (v, a, b, d) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : d);
   const str = (v, d, n = LIM.name) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, n) || d : d);
@@ -723,6 +729,7 @@ window.MoaAnim = (() => {
   /* ===================== PROJETO ===================== */
   function newProject() {
     return { v: VER, name: 'Minha cena', w: 400, h: 600, pixel: true, bg: { color: '#2a1f4a', asset: null }, assets: {}, chars: [],
+      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], touch: { slap: null, pull: null, squeeze: null }, skills: [],
       clips: [{ id: 'idle', name: 'Parado', dur: 2, loop: true, tracks: {}, ev: [] }] };
   }
   function sanitize(src) {
@@ -747,7 +754,7 @@ window.MoaAnim = (() => {
       if (!c || !okId(c.id) || charIds.has(c.id)) continue;
       charIds.add(c.id);
       const ch = { id: c.id, name: str(c.name, 'Personagem'), x: num(c.x, -1e4, 1e4, 200), y: num(c.y, -1e4, 1e4, 560),
-        s: num(c.s, 0.05, 20, 1), flip: c.flip === true, parts: [] };
+        s: num(c.s, 0.05, 20, 1), r: num(c.r, -360, 360, 0), flip: c.flip === true, parts: [] };
       const ids = new Set();
       for (const q of (Array.isArray(c.parts) ? c.parts : []).slice(0, LIM.parts)) {
         if (!q || !okId(q.id) || ids.has(q.id)) continue;
@@ -763,11 +770,24 @@ window.MoaAnim = (() => {
           bumps: (Array.isArray(q.bumps) ? q.bumps : []).slice(0, LIM.bumps).filter((b) => b && typeof b === 'object').map((b) => ({
             cx: num(b.cx, -1e4, 1e4, w / 2), cy: num(b.cy, -1e4, 1e4, h / 2), rx: num(b.rx, 1, 1e4, w / 4), ry: num(b.ry, 1, 1e4, h / 4),
             a: num(b.a, -180, 180, 0), f: num(b.f, 0, 1, 0.4), m: num(b.m, 0, 3, 1) })) });
+        if (q.toy && typeof q.toy === 'object') ch.parts[ch.parts.length - 1].toy = toyParams(q.toy);
       }
       for (const q of ch.parts) if (q.parent && (!ids.has(q.parent) || q.parent === q.id)) q.parent = null;
       breakCycles(ch.parts);
       p.chars.push(ch);
     }
+    const ph = src.phys && typeof src.phys === 'object' ? src.phys : {};
+    p.phys = { firm: ph.firm == null ? null : num(ph.firm, 0, 1, null), soft: num(ph.soft, 0, 8, 1), force: num(ph.force, 0, 5, 1), speed: num(ph.speed, 0.1, 3, 1) };
+    const fxIds = new Set();
+    for (const f of (Array.isArray(src.fx) ? src.fx : []).slice(0, LIM.fx)) {
+      if (!f || !okId(f.id) || fxIds.has(f.id)) continue;
+      fxIds.add(f.id); p.fx.push(fxDef(f, has));
+    }
+    const fxOk = (id) => (fxIds.has(id) ? id : null);
+    const T0 = src.touch && typeof src.touch === 'object' ? src.touch : {};
+    p.touch = { slap: fxOk(T0.slap), pull: fxOk(T0.pull), squeeze: fxOk(T0.squeeze) };
+    const partsOf = Object.fromEntries(p.chars.map((c) => [c.id, new Set(c.parts.map((q) => q.id))]));
+    const okAt = (at) => { if (typeof at !== 'string') return null; const [ci, pi] = at.split('/'); return partsOf[ci] && (pi === '_root' || partsOf[ci].has(pi)) ? ci + '/' + pi : null; };
     const clips = Array.isArray(src.clips) ? src.clips.slice(0, LIM.clips) : [];
     let nkeys = 0; const clipIds = new Set();
     p.clips = [];
@@ -777,8 +797,9 @@ window.MoaAnim = (() => {
       const cl = { id: c.id, name: str(c.name, 'Animação'), dur: num(c.dur, 0.1, LIM.dur, 2), loop: c.loop !== false, tracks: {}, ev: [] };
       const T = c.tracks && typeof c.tracks === 'object' ? c.tracks : {};
       for (const key of Object.keys(T)) {
-        const [ci, pi] = key.split('/');
+        const [ci, pb] = key.split('/'), [pi, bi] = (pb || '').split('#');
         if (!charIds.has(ci) || !(pi === '_root' || okId(pi)) || !Array.isArray(T[key])) continue;
+        if (bi != null && !(/^[0-5]$/.test(bi) && pi !== '_root')) continue; // trilha de área de física: 'c/p#0'
         const ks = [];
         for (const k of T[key]) {
           if (!k || typeof k !== 'object' || ++nkeys > LIM.keys) break;
@@ -788,12 +809,40 @@ window.MoaAnim = (() => {
         }
         if (ks.length) cl.tracks[key] = ks.sort((a, b) => a.t - b.t);
       }
-      cl.ev = (Array.isArray(c.ev) ? c.ev : []).slice(0, LIM.ev).filter((e) => e && SNDS.includes(e.s))
-        .map((e) => ({ t: num(e.t, 0, LIM.dur, 0), s: e.s })).sort((a, b) => a.t - b.t);
+      cl.ev = [];
+      for (const e of (Array.isArray(c.ev) ? c.ev : []).slice(0, LIM.ev)) {
+        if (!e || typeof e !== 'object') continue;
+        const o = { t: num(e.t, 0, LIM.dur, 0) };
+        if (SNDS.includes(e.s)) o.s = e.s;
+        if (fxOk(e.fx)) o.fx = e.fx;
+        const at = okAt(e.at); if (at) o.at = at;
+        if (at && e.hit && typeof e.hit === 'object') o.hit = { b: Math.round(num(e.hit.b, 0, 5, 0)), vx: num(e.hit.vx, -5000, 5000, 0), vy: num(e.hit.vy, -5000, 5000, 0), vs: num(e.hit.vs, -50, 50, 0) };
+        if (o.s || o.fx || o.hit) cl.ev.push(o);
+      }
+      cl.ev.sort((a, b) => a.t - b.t);
       p.clips.push(cl);
     }
     if (!p.clips.length) p.clips = newProject().clips;
+    const clipIds2 = new Set(p.clips.map((c) => c.id)), skIds = new Set();
+    for (const k of (Array.isArray(src.skills) ? src.skills : []).slice(0, LIM.skills)) {
+      if (!k || !okId(k.id) || skIds.has(k.id)) continue;
+      skIds.add(k.id);
+      p.skills.push({ id: k.id, name: str(k.name, 'Habilidade'), icon: str(k.icon, '✨', 4), clip: clipIds2.has(k.clip) ? k.clip : null,
+        fx: fxOk(k.fx), s: SNDS.includes(k.s) ? k.s : null, at: okAt(k.at), push: num(k.push, 0, 5, 1), cd: num(k.cd, 0, 60, 1) });
+    }
     return p;
+  }
+  function fxDef(f, has) {
+    return { id: f.id, name: str(f.name, 'Efeito'), shape: SHAPES.includes(f.shape) ? f.shape : 'heart', color: COLOR(f.color, '#ff7ad0'), color2: COLOR(f.color2, '#ffffff'),
+      count: Math.round(num(f.count, 1, 200, 12)), size: num(f.size, 1, 200, 10), speed: num(f.speed, 0, 3000, 180), spread: num(f.spread, 0, 360, 360),
+      dir: num(f.dir, -180, 180, -90), grav: num(f.grav, -3000, 3000, 200), life: num(f.life, 0.05, 6, 1), spin: num(f.spin, -20, 20, 0),
+      grow: num(f.grow, -2, 4, 0), txt: str(f.txt, '💖', 4), img: has && has(f.img) ? f.img : null };
+  }
+  function toyParams(t) {
+    t = t && typeof t === 'object' ? t : {};
+    return { len: num(t.len, 40, 600, 200), thick: num(t.thick, 6, 160, 40), curve: num(t.curve, -1, 1, 0), tip: TIPS.includes(t.tip) ? t.tip : 'round',
+      base: BASES.includes(t.base) ? t.base : 'flat', ridges: Math.round(num(t.ridges, 0, 12, 0)), taper: num(t.taper, 0, 0.8, 0.15),
+      color: COLOR(t.color, '#ff6fc8'), color2: COLOR(t.color2, '#ffd0f0'), alpha: num(t.alpha, 0.15, 1, 0.9), gloss: num(t.gloss, 0, 1, 0.6) };
   }
   function breakCycles(parts) {
     const by = Object.fromEntries(parts.map((q) => [q.id, q]));
@@ -941,8 +990,8 @@ window.MoaAnim = (() => {
       const roots = {};
       for (const ch of P.proj.chars) {
         sample(clip && clip.tracks[ch.id + '/_root'], P.t, tmp);
-        const fl = ch.flip ? -1 : 1;
-        roots[ch.id] = mul([ch.s * fl, 0, 0, ch.s, ch.x, ch.y], local(0, 0, (tmp.r * Math.PI) / 180, tmp.sx, tmp.sy, tmp.x, tmp.y));
+        P.rootCh[ch.id] = [tmp.r, tmp.x, tmp.y, tmp.sx, tmp.sy, tmp.a, tmp.f];
+        roots[ch.id] = mul(charMatrix(ch), local(0, 0, (tmp.r * Math.PI) / 180, tmp.sx, tmp.sy, tmp.x, tmp.y));
         roots[ch.id].a = tmp.a;
       }
       P.roots = roots;
@@ -952,10 +1001,20 @@ window.MoaAnim = (() => {
         e.st.M = mul(e.parent ? e.parent.st.M : roots[e.ch.id], L);
         e.st.a = tmp.a * (e.parent ? e.parent.st.a : roots[e.ch.id].a);
         e.st.f = Math.min(q.imgs.length - 1, tmp.f);
+        e.st.ch = [tmp.r, tmp.x, tmp.y, tmp.sx, tmp.sy, tmp.a, tmp.f];
+        // trilhas das áreas de física (gravadas): x,y = puxão, r = aperto, a = segurando (1) ou solto (0)
+        for (let i = 0; i < q.bumps.length; i++) {
+          const ks = clip && clip.tracks[e.ch.id + '/' + q.id + '#' + i], s = e.st.bs[i];
+          if (!ks) { if (s.trk) { s.trk = false; s.tx = null; s.ts = 0; } continue; }
+          sample(ks, P.t, tmp); s.trk = true;
+          if (tmp.a > 0.5) { s.tx = tmp.x; s.ty = tmp.y; s.ts = tmp.r; } else { s.tx = null; s.ts = 0; }
+        }
       }
     }
     /* ---- física: glúteos/peito (molas) e balanço (cabelo) ---- */
-    function physics(dt) {
+    function physics(dt0) {
+      const ph = P.proj.phys || {}, soft = ph.soft == null ? 1 : ph.soft, force = ph.force == null ? 1 : ph.force, dt = dt0 * (ph.speed || 1);
+      const gfirm = P.firm != null ? P.firm : ph.firm;
       for (const e of parts) {
         const q = e.q, st = e.st;
         q.bumps.forEach((b, i) => {
@@ -964,23 +1023,24 @@ window.MoaAnim = (() => {
           const vx = (wx - s.prev[0]) / dt, vy = (wy - s.prev[1]) / dt;
           const ax = clamp((vx - s.pv[0]) / dt, -8000, 8000), ay = clamp((vy - s.pv[1]) / dt, -8000, 8000);
           s.prev = [wx, wy]; s.pv = [vx, vy];
-          const f = P.firm == null ? b.f : P.firm, k = 40 + 260 * f, c = 2 + 7 * f, inert = 0.9 * b.m;
+          const f = gfirm == null ? b.f : gfirm, k = 40 + 260 * f, c = 2 + 7 * f, inert = 0.9 * b.m * force;
+          if (f >= 0.999 || soft <= 0) { s.x = s.y = s.s = s.vx = s.vy = s.vs = 0; return; } // duro: parado
           const A = (b.a * Math.PI) / 180, ca = Math.cos(A), sa = Math.sin(A);
           // aceleração do mundo -> eixo da peça (aprox. pela rotação da matriz)
           const m = st.M, sc = Math.hypot(m[0], m[1]) || 1, rx = m[0] / sc, ry = m[1] / sc;
           const lax = ax * rx + ay * ry, lay = -ax * ry + ay * rx;
           const alx = lax * ca + lay * sa, aly = -lax * sa + lay * ca;
-          const gx = s.tx === null ? 0 : s.tx, gy = s.tx === null ? 0 : s.ty, max = (0.1 + 0.22 * (1 - f)) * Math.min(b.rx, b.ry) * 1.4;
+          const gx = s.tx === null ? 0 : s.tx, gy = s.tx === null ? 0 : s.ty, max = 0.34 * (1 - f) * Math.min(b.rx, b.ry) * 1.4 * soft;
           s.vx += (-k * 1.3 * (s.x - gx) - c * s.vx - (alx / sc) * inert) * dt;
           s.vy += (-k * (s.y - gy) - c * s.vy - (aly / sc) * inert) * dt;
           s.x = clamp(s.x + s.vx * dt, -max, max); s.y = clamp(s.y + s.vy * dt, -max, max);
-          s.vs += (-k * 1.2 * (s.s - s.ts) - c * s.vs) * dt; s.s = clamp(s.s + s.vs * dt, -0.3, 0.5);
+          s.vs += (-k * 1.2 * (s.s - s.ts) - c * s.vs) * dt; s.s = clamp(s.s + s.vs * dt, -0.3 * Math.min(soft, 2.5), 0.5 * Math.min(soft, 1.8));
         });
         if (q.sway) {
           const [wx] = ap(st.M, q.x + q.px, q.y + q.py), w = st.sw;
           if (w.prev == null) { w.prev = wx; w.pv = 0; }
           const v = (wx - w.prev) / dt, a = clamp((v - w.pv) / dt, -8000, 8000); w.prev = wx; w.pv = v;
-          w.vx += (-45 * w.x - 4 * w.vx - a * 0.02) * dt; w.x = clamp(w.x + w.vx * dt, -q.w * 0.15, q.w * 0.15);
+          w.vx += (-45 * w.x - 4 * w.vx - a * 0.02 * force) * dt; w.x = clamp(w.x + w.vx * dt, -q.w * 0.15 * soft, q.w * 0.15 * soft);
         }
       }
     }
@@ -1040,6 +1100,7 @@ window.MoaAnim = (() => {
         gl.drawElements(gl.TRIANGLES, e.count, gl.UNSIGNED_SHORT, e.i0 * 2);
       }
       gl.uniform1f(U.tk, 0);
+      renderFx();
     }
 
     /* ---- tempo ---- */
@@ -1049,17 +1110,148 @@ window.MoaAnim = (() => {
       const clip = P.proj.clips[P.clip] || P.proj.clips[0];
       if (P.playing && clip) {
         const t0 = P.t; P.t += dt * P.speed;
-        for (const ev of clip.ev) if (ev.t > t0 && ev.t <= P.t) P.onSound(ev.s);
+        for (const ev of clip.ev) if (ev.t > t0 && ev.t <= P.t) fire(ev);
         if (P.t >= clip.dur) {
-          if (clip.loop) { P.t %= clip.dur; for (const ev of clip.ev) if (ev.t <= P.t) P.onSound(ev.s); }
+          if (clip.loop) { P.t %= clip.dur; for (const ev of clip.ev) if (ev.t <= P.t) fire(ev); }
           else { P.t = clip.dur; P.playing = false; if (P.onEnd) P.onEnd(clip); }
         }
       }
       acc += Math.min(dt, 0.1); let n = 0;
       while (acc >= STEP && n++ < 10) { pose(); physics(STEP); acc -= STEP; }
       if (n === 0) pose();
+      stepFx(dt);
+      if (P.rec) recFrame(dt);
     }
-    function resetPhysics() { for (const e of parts) { e.st.bs.forEach((s) => Object.assign(s, { x: 0, y: 0, vx: 0, vy: 0, s: 0, vs: 0, ts: 0, tx: null, prev: null })); e.st.sw = { x: 0, vx: 0 }; } }
+    // evento da animação: som, efeito e impulso de física (tapas gravados)
+    function fire(ev) {
+      if (ev.s) P.onSound(ev.s);
+      const at = ev.at ? atPoint(ev.at, ev.hit ? ev.hit.b : -1) : null;
+      if (ev.fx) emit(fxById(ev.fx), at || charCenter(), true);
+      if (ev.hit && ev.at) { const e = byKey(ev.at), s = e && e.st.bs[ev.hit.b]; if (s) { s.vx += ev.hit.vx; s.vy += ev.hit.vy; s.vs += ev.hit.vs; } }
+    }
+    const byKey = (key) => parts.find((x) => x.ch.id + '/' + x.q.id === key);
+    const fxById = (id) => (P.proj.fx || []).find((f) => f.id === id);
+    function atPoint(key, b) { // ponto no palco: centro da área b, ou pivô da peça, ou raiz do personagem
+      const [ci, pi] = key.split('/');
+      if (pi === '_root') return P.roots && P.roots[ci] ? ap(P.roots[ci], 0, 0) : null;
+      const e = byKey(key); if (!e) return null; const q = e.q, bb = q.bumps[b];
+      return bb ? ap(e.st.M, q.x + bb.cx, q.y + bb.cy) : ap(e.st.M, q.x + q.px, q.y + q.py);
+    }
+    function charCenter() { return [P.proj.w / 2, P.proj.h / 2]; }
+
+    /* ---- efeitos (partículas num canvas 2D por cima) ---- */
+    const FX = [];
+    function emit(def, pt, fromAnim, atKey) {
+      if (!def || !pt) return;
+      if (P.rec && !fromAnim) { const o = { t: P.rec.t, fx: def.id }; if (atKey) o.at = atKey; P.rec.ev.push(o); }
+      const n = Math.min(def.count, 400 - FX.length);
+      for (let i = 0; i < n; i++) {
+        const a = ((def.dir + (Math.random() - 0.5) * def.spread) * Math.PI) / 180, sp = def.speed * (0.4 + Math.random() * 0.6);
+        FX.push({ d: def, x: pt[0], y: pt[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: def.life * (0.6 + Math.random() * 0.4),
+          r: Math.random() * 6.28, sz: def.size * (0.6 + Math.random() * 0.6) });
+      }
+    }
+    function stepFx(dt) {
+      for (let i = FX.length - 1; i >= 0; i--) {
+        const f = FX[i]; f.t += dt; if (f.t >= f.life) { FX.splice(i, 1); continue; }
+        f.vy += f.d.grav * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.r += f.d.spin * dt;
+      }
+    }
+    function shapePath(c, sh, s) {
+      c.beginPath();
+      if (sh === 'heart') { c.moveTo(0, s * 0.35); c.bezierCurveTo(-s, -s * 0.3, -s * 0.45, -s, 0, -s * 0.45); c.bezierCurveTo(s * 0.45, -s, s, -s * 0.3, 0, s * 0.35); }
+      else if (sh === 'star' || sh === 'spark') { const n = sh === 'star' ? 5 : 4, inr = sh === 'star' ? 0.45 : 0.2; for (let i = 0; i < n * 2; i++) { const a = (i * Math.PI) / n - Math.PI / 2, r = i % 2 ? s * inr : s; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); }
+      else if (sh === 'drop') { c.moveTo(0, -s); c.quadraticCurveTo(s * 0.7, s * 0.1, 0, s * 0.6); c.quadraticCurveTo(-s * 0.7, s * 0.1, 0, -s); }
+      else c.arc(0, 0, s * 0.6, 0, 6.283);
+    }
+    const imgCache = {};
+    function renderFx() {
+      const cv = P.fxCanvas; if (!cv) return;
+      if (cv.width !== canvas.width || cv.height !== canvas.height) { cv.width = canvas.width; cv.height = canvas.height; }
+      const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+      const k = P.view.s * P.dpr;
+      for (const f of FX) {
+        const d = f.d, u = f.t / f.life, sz = f.sz * (1 + d.grow * u);
+        c.setTransform(k, 0, 0, k, (f.x * P.view.s + P.view.ox) * P.dpr, (f.y * P.view.s + P.view.oy) * P.dpr); c.rotate(f.r);
+        c.globalAlpha = Math.max(0, 1 - u * u);
+        if (d.shape === 'text') { c.font = sz * 2 + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(d.txt, 0, 0); }
+        else if (d.shape === 'img' && d.img && P.proj.assets[d.img]) {
+          let im = imgCache[d.img]; if (!im) { im = imgCache[d.img] = new Image(); im.src = P.proj.assets[d.img].data; }
+          if (im.complete && im.width) { const w = sz * 2, h = (w * im.height) / im.width; c.drawImage(im, -w / 2, -h / 2, w, h); }
+        } else if (d.shape === 'ring') { c.strokeStyle = d.color; c.lineWidth = Math.max(0.5, sz * 0.15); c.beginPath(); c.arc(0, 0, sz * (0.3 + u), 0, 6.283); c.stroke(); }
+        else {
+          const g = c.createRadialGradient(0, -sz * 0.2, 0, 0, 0, sz); g.addColorStop(0, d.color2); g.addColorStop(0.5, d.color); g.addColorStop(1, d.color);
+          c.fillStyle = g; shapePath(c, d.shape, sz); c.fill();
+        }
+      }
+      c.globalAlpha = 1;
+    }
+
+    /* ---- habilidades: animação + efeito + som + empurrão na física ---- */
+    function useSkill(sk) {
+      if (!sk) return;
+      if (sk.clip) { const i = P.proj.clips.findIndex((c) => c.id === sk.clip); if (i >= 0) { P.clip = i; P.t = 0; P.playing = true; } }
+      if (sk.s) { P.onSound(sk.s); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: sk.s }); }
+      const pt = sk.at ? atPoint(sk.at, -1) : charCenter();
+      if (sk.fx) emit(fxById(sk.fx), pt, false, sk.at);
+      if (sk.push > 0) {
+        const ci = sk.at ? sk.at.split('/')[0] : null, pid = sk.at ? sk.at.split('/')[1] : null, force = (P.proj.phys && P.proj.phys.force) ?? 1;
+        for (const e of parts) {
+          if (ci && e.ch.id !== ci) continue;
+          if (pid && pid !== '_root' && e.q.id !== pid) continue;
+          e.st.bs.forEach((s, i) => { const vx = (Math.random() - 0.5) * 160 * sk.push * force, vy = 260 * sk.push * force, vs = 3 * sk.push;
+            s.vx += vx; s.vy += vy; s.vs += vs; recHit(e, i, vx, vy, vs); });
+        }
+      }
+    }
+
+    /* ---- gravação: o que você faz no Testar vira uma animação editável ---- */
+    const RFPS = 24;
+    function startRec() { P.rec = { t: 0, acc: 1 / RFPS, frames: [], ev: [] }; }
+    function recHit(e, b, vx, vy, vs) { if (P.rec) P.rec.ev.push({ t: P.rec.t, at: e.ch.id + '/' + e.q.id, hit: { b, vx, vy, vs } }); }
+    function recFrame(dt) {
+      const R = P.rec; R.t += dt; R.acc += dt;
+      if (R.acc < 1 / RFPS) return; R.acc = 0;
+      const fr = { t: R.t, v: {}, b: {} };
+      for (const ch of P.proj.chars) fr.v[ch.id + '/_root'] = P.rootCh[ch.id].slice();
+      for (const e of parts) {
+        fr.v[e.ch.id + '/' + e.q.id] = e.st.ch.slice();
+        e.st.bs.forEach((s, i) => { if (s.tx !== null || s.ts) fr.b[e.ch.id + '/' + e.q.id + '#' + i] = [s.tx || 0, s.ty || 0, s.ts || 0]; });
+      }
+      R.frames.push(fr);
+    }
+    function stopRec(name) {
+      const R = P.rec; P.rec = null; if (!R || R.frames.length < 2) return null;
+      const t0 = R.frames[0].t, dur = Math.min(LIM.dur, R.frames[R.frames.length - 1].t - t0 + 1 / RFPS);
+      const tracks = {}, TOL = [0.6, 0.6, 0.6, 0.006, 0.006, 0.02, 0.5];
+      for (const key of Object.keys(R.frames[0].v)) { // simplifica: só guarda os quadros que não dá para adivinhar em linha reta
+        const F = R.frames.map((f) => [f.t - t0, f.v[key]]).filter((f) => f[1]);
+        const keep = [F[0]]; let last = F[0];
+        for (let i = 1; i < F.length - 1; i++) {
+          const nx = F[i + 1], u = (F[i][0] - last[0]) / (nx[0] - last[0] || 1);
+          if (F[i][1].some((v, c) => Math.abs(last[1][c] + (nx[1][c] - last[1][c]) * u - v) > TOL[c])) { keep.push(F[i]); last = F[i]; }
+        }
+        keep.push(F[F.length - 1]);
+        const moved = keep.some((k) => k[1].some((v, c) => Math.abs(v - [0, 0, 0, 1, 1, 1, 0][c]) > TOL[c]));
+        if (!moved) continue;
+        tracks[key] = keep.map(([t, v]) => ({ t: Math.round(t * 1000) / 1000, r: v[0], x: v[1], y: v[2], sx: v[3], sy: v[4], a: v[5], f: v[6], e: 'linear' }));
+      }
+      const bkeys = new Set(); R.frames.forEach((f) => Object.keys(f.b).forEach((k) => bkeys.add(k)));
+      for (const key of bkeys) { // puxões/apertos: chaves só quando muda (segura/solta) e a cada ~4 quadros
+        const ks = []; let was = false;
+        R.frames.forEach((f, i) => {
+          const v = f.b[key], on = !!v, t = Math.round((f.t - t0) * 1000) / 1000;
+          if (on !== was || (on && i % 4 === 0)) ks.push({ t, r: v ? v[2] : 0, x: v ? v[0] : 0, y: v ? v[1] : 0, sx: 1, sy: 1, a: on ? 1 : 0, f: 0, e: 'linear' });
+          was = on;
+        });
+        ks.push({ t: Math.round(dur * 1000) / 1000, r: 0, x: 0, y: 0, sx: 1, sy: 1, a: 0, f: 0, e: 'linear' });
+        tracks[key] = ks;
+      }
+      const ev = R.ev.map((e) => Object.assign({}, e, { t: Math.max(0, Math.round((e.t - t0) * 1000) / 1000) })).filter((e) => e.t <= dur)
+        ;
+      return { id: newId('g'), name: name || 'Gravação', dur: Math.max(0.1, dur), loop: false, tracks, ev };
+    }
+    function resetPhysics() { FX.length = 0; for (const e of parts) { e.st.bs.forEach((s) => Object.assign(s, { x: 0, y: 0, vx: 0, vy: 0, s: 0, vs: 0, ts: 0, tx: null, prev: null })); e.st.sw = { x: 0, vx: 0 }; } }
 
     /* ---- câmera ---- */
     function resize() {
@@ -1091,24 +1283,37 @@ window.MoaAnim = (() => {
       }
       return null;
     }
+    const touchPt = (h) => ap(h.e.st.M, h.part.x + h.lx, h.part.y + h.ly);
+    const touchFx = (kind, h) => { const T = P.proj.touch || {}; if (T[kind]) emit(fxById(T[kind]), touchPt(h), false, h.key); };
     function slap(h, power = 1) {
       if (!h || h.b < 0) return false;
-      const s = h.e.st.bs[h.b], b = h.part.bumps[h.b], p = (0.6 + Math.random() * 0.4) * power;
-      s.vx += (-(h.lx - b.cx) / b.rx) * 220 * p; s.vy += (160 + 240 * p) * (h.ly < b.cy ? 1 : 0.6); s.vs += 3 + 3 * p;
-      P.onSound('slap'); return true;
+      const force = (P.proj.phys && P.proj.phys.force) ?? 1;
+      const s = h.e.st.bs[h.b], b = h.part.bumps[h.b], p = (0.6 + Math.random() * 0.4) * power * force;
+      const vx = (-(h.lx - b.cx) / b.rx) * 220 * p, vy = (160 + 240 * p) * (h.ly < b.cy ? 1 : 0.6), vs = 3 + 3 * p;
+      s.vx += vx; s.vy += vy; s.vs += vs; recHit(h.e, h.b, vx, vy, vs);
+      P.onSound('slap'); if (P.rec) P.rec.ev.push({ t: P.rec.t, s: 'slap' });
+      touchFx('slap', h); return true;
     }
-    function pull(h, dx, dy) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.tx = dx * 0.6; s.ty = dy * 0.6; }
-    function squeeze(h, amt) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.ts = amt; }
+    function pull(h, dx, dy) {
+      if (!h || h.b < 0) return; const s = h.e.st.bs[h.b], k = 0.6 * ((P.proj.phys && P.proj.phys.force) ?? 1);
+      if (s.tx === null && P.proj.touch && P.proj.touch.pull) touchFx('pull', h);
+      s.tx = dx * k; s.ty = dy * k;
+    }
+    function squeeze(h, amt) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.ts = amt; touchFx('squeeze', h); }
     function release(h) { if (!h || h.b < 0) return; const s = h.e.st.bs[h.b]; s.tx = null; if (s.ts > 0.05) { s.vs -= 3; s.vy -= 50; } s.ts = 0; }
     function partMatrix(key) { const e = parts.find((x) => x.ch.id + '/' + x.q.id === key); return e ? e.st.M : null; }
-    function charMatrix(ch) { return [ch.s * (ch.flip ? -1 : 1), 0, 0, ch.s, ch.x, ch.y]; }
+    function charMatrix(ch) { // T(x,y) R(r) S(s·espelho, s)
+      const a = ((ch.r || 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a), sx = ch.s * (ch.flip ? -1 : 1), sy = ch.s;
+      return [c * sx, sn * sx, -sn * sy, c * sy, ch.x, ch.y];
+    }
 
-    Object.assign(P, { load, rebuild, update, render, resize, fit, zoomAt, toStage, toScreen, hit, slap, pull, squeeze, release,
+    Object.assign(P, { emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
+      load, rebuild, update, render, resize, fit, zoomAt, toStage, toScreen, hit, slap, pull, squeeze, release,
       resetPhysics, partMatrix, charMatrix, pose, gl, canvas });
     return P;
   }
 
-  return { VER, LIM, SNDS, EASES, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
+  return { VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
 })();
 </script>
 <script>/* 🎬 Minhas cenas: toca no jogo as cenas feitas no Animador (arquivo .moa).
@@ -1141,7 +1346,7 @@ window.MoaScenes = function MoaScenes(api) {
     t.oncomplete = () => ok(req && req.result); t.onerror = () => bad(t.error);
   }));
 
-  let P = null, cv = null, raf = 0, last = 0;
+  let P = null, cv = null, raf = 0, last = 0; const skBtns = [];
   async function showList() {
     stop(); view.hidden = true; bar.hidden = true; list.hidden = false; title.textContent = '🎬 Minhas cenas';
     list.textContent = '';
@@ -1175,25 +1380,38 @@ window.MoaScenes = function MoaScenes(api) {
     const sc = await tx('readonly', (s) => s.get(id)); if (!sc) return;
     let proj; try { proj = M.sanitize(JSON.parse(sc.json)); } catch (e) { return api.toast('Cena estragada.'); }
     list.hidden = true; view.hidden = false; bar.hidden = false; title.textContent = proj.name;
-    view.textContent = ''; cv = el('canvas'); view.append(cv);
-    try { P = M.Player(cv); } catch (e) { api.toast('WebGL indisponível.'); return showList(); }
+    view.textContent = ''; cv = el('canvas'); const fx = el('canvas', 'scfx'); view.append(cv, fx);
+    try { P = M.Player(cv, { fxCanvas: fx }); } catch (e) { api.toast('WebGL indisponível.'); return showList(); }
     await P.load(proj); P.resize(); P.fit(); P.playing = true;
     buildBar(proj); touch();
     last = performance.now(); raf = requestAnimationFrame(loop);
   }
   function buildBar(proj) {
-    bar.textContent = '';
+    bar.textContent = ''; skBtns.length = 0;
     const acts = el('div', 'scacts');
     proj.clips.forEach((c, i) => {
       const b = el('button', i === P.clip ? 'on' : '', c.name);
       b.addEventListener('click', () => { P.clip = i; P.t = 0; P.playing = true; acts.querySelectorAll('button').forEach((x, j) => x.classList.toggle('on', j === i)); });
       acts.append(b);
     });
+    const cd = {};
+    if (proj.skills.length) {
+      const sk = el('div', 'scacts');
+      for (const k of proj.skills) {
+        const b = el('button', 'skill', k.icon + ' ' + k.name), bar2 = el('i'); b.append(bar2);
+        b.addEventListener('click', () => { const now = performance.now() / 1000; if ((cd[k.id] || 0) > now) return; cd[k.id] = now + k.cd; P.useSkill(k); });
+        sk.append(b); skBtns.push([b, bar2, k, cd]);
+      }
+      bar.append(acts); acts.after(sk);
+    }
     const ctl = el('div', 'scctl');
     const mk = (label, min, max, step, val, fn) => { const l = el('label', null, label); const r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = val; r.addEventListener('input', () => fn(+r.value)); l.append(r); return l; };
-    ctl.append(mk('⏩', 0.25, 3, 0.05, 1, (v) => { P.speed = v; }), mk('🍑', 0, 1, 0.01, 0.35, (v) => { P.firm = v; }));
+    const ph = proj.phys;
+    ctl.append(mk('⏩', 0.25, 3, 0.05, 1, (v) => { P.speed = v; }), mk('🍑', 0, 1, 0.01, ph.firm == null ? 0.35 : ph.firm, (v) => { P.firm = v; }),
+      mk('💥', 0, 5, 0.05, ph.force, (v) => { ph.force = v; }));
     const back = el('button', null, '↩ Lista'); back.addEventListener('click', showList); ctl.append(back);
-    bar.append(acts, ctl);
+    if (!acts.isConnected) bar.append(acts);
+    bar.append(ctl);
   }
   function touch() {
     let d = null;
@@ -1218,7 +1436,10 @@ window.MoaScenes = function MoaScenes(api) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const r = cv.getBoundingClientRect();
     if (Math.round(r.width * P.dpr) !== cv.width || Math.round(r.height * P.dpr) !== cv.height) { P.resize(); P.fit(); }
-    P.update(dt); P.render(); raf = requestAnimationFrame(loop);
+    P.update(dt); P.render();
+    const sec = now / 1000;
+    for (const [, i, k, cd] of skBtns) i.style.width = k.cd ? (100 * Math.max(0, (cd[k.id] || 0) - sec) / k.cd) + '%' : '0';
+    raf = requestAnimationFrame(loop);
   }
   function stop() {
     cancelAnimationFrame(raf);

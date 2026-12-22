@@ -194,7 +194,30 @@ def main():
         s = sp[key]
         bgs.append({'id': 'bg_' + key, 'name': nm, 'data': png(crop(s['u'], s['v'], s['w'], s['h']))})
 
-    js = '/* gerado por tools/editor_assets.py: não edite à mão */\nwindow.MOA_LIB = ' + json.dumps({'chars': lib, 'bgs': bgs}, separators=(',', ':')).replace('<', '\\u003c') + ';\n'
+    # cenários desenhados pelo jogo (fotografados por tools/capture_bgs.js, sem a personagem)
+    NOMES = {'quarto': 'Quarto', 'quarto_noite': 'Quarto à noite', 'banheiro': 'Banheiro', 'sala': 'Sala (sofá)', 'corrida': 'Corrida',
+             'esconde': 'Quarto escuro (monstro)', 'trincheira': 'Trincheira', 'mapa': 'Mapa', 'casa_clarise': 'Casa da Clarise', 'mina': 'Mina (entrada)'}
+    for f in sorted((ROOT / 'art' / 'bgs').glob('*.png')):
+        im = Image.open(f).convert('RGB')
+        kk = 720 / max(im.size)
+        im = im.resize((round(im.width * kk), round(im.height * kk)), Image.LANCZOS)
+        b = io.BytesIO(); im.save(b, 'JPEG', quality=86)
+        bgs.append({'id': 'bg_' + f.stem, 'name': NOMES.get(f.stem, f.stem), 'data': 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()})
+
+    # imagens soltas do jogo (ícones, objetos, sprites) para efeitos, peças e fundos
+    imgs = []
+    icons = Image.open(A / 'icons.png').convert('RGBA')
+    ICN = ['comer', 'banho', 'dormir', 'virar', 'amor', 'sala', 'jogos', 'mapa', 'mão', 'espada', 'explosão', 'bomba', 'gema']
+    for i, n in enumerate(ICN):
+        imgs.append({'id': 'im_ico_' + str(i), 'name': 'Ícone ' + n, 'data': png(icons.crop((i * 64, 0, i * 64 + 64, 64)))})
+    for key, n in [('blush', 'Rubor'), ('sleep', 'Nyx dormindo (sprite)'), ('monster', 'Monstro'), ('boyfriend', 'Namorado'), ('boyfriend_sit', 'Namorado sentado'), ('m_mine_rim', 'Borda da mina')]:
+        s2 = sp.get(key)
+        if s2 and 'w' in s2:
+            imgs.append({'id': 'im_' + key, 'name': n, 'data': png(crop(s2['u'], s2['v'], s2['w'], s2['h']))})
+    imgs.append({'id': 'im_toy', 'name': 'Brinquedo rosa', 'data': png(Image.open(A / 'toy.png'))})
+    imgs.append({'id': 'im_nyx_back', 'name': 'Nyx deitada', 'data': png(Image.open(A / 'nyx_back.png'))})
+
+    js = '/* gerado por tools/editor_assets.py: não edite à mão */\nwindow.MOA_LIB = ' + json.dumps({'chars': lib, 'bgs': bgs, 'imgs': imgs}, separators=(',', ':')).replace('<', '\\u003c') + ';\n'
     OUT.write_text(js)
     print(OUT, round(len(js) / 1e6, 2), 'MB,', len(lib), 'personagens,', len(bgs), 'cenários')
 

@@ -28,4 +28,5 @@
 ## 🎬 Animador (personagens, animações, física e cenas)
 - `game/dist/animador.html` (gerado por `python3 tools/editor_assets.py && python3 tools/build_editor.py`): editor offline com todos os personagens e cenários do jogo já desmontados em peças. Montar (pivô, pai, Z), animar com poses-chave e sons, editar a física (áreas de glúteo/peito/coxa e balanço de cabelo), testar, salvar/abrir `.moa` e exportar (pacote para o jogo, vídeo WebM, GIF, sprite sheet PNG).
 - No jogo: Mapa → 🎬 Minhas cenas → Importar `.moa` (cada animação vira um botão de interação; toque/puxar/apertar).
+- Também: cenários do jogo e biblioteca de imagens, limites da física (parado até deformação máxima, força, velocidade), efeitos de partícula/toque, habilidades, gravação da jogada como animação editável, ⚙️ gerar movimento, editor de brinquedos e 🖼️ Animar imagem.
 - Manual completo: `docs/ANIMADOR.md`. Motor compartilhado: `game/moa_anim.js` (todo arquivo passa por `sanitize`).

@@ -155,6 +155,9 @@ button span { display: block; font-size: 20px; }
 #scenes .scrow button { grid-row: 1 / 3; }
 #scenes .scview { flex: 1; position: relative; min-height: 0; }
 #scenes .scview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#scenes .scview canvas.scfx { pointer-events: none; }
+#scenes .skill { position: relative; overflow: hidden; }
+#scenes .skill i { position: absolute; left: 0; bottom: 0; height: 3px; background: #ffd166; }
 #scenes .scbar { padding: 6px; background: #241848; display: flex; flex-direction: column; gap: 6px; }
 #scenes .scacts { display: flex; flex-wrap: wrap; gap: 5px; }
 #scenes .scacts button.on { background: #ff7ad0; color: #22102e; }
