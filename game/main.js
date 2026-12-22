@@ -395,12 +395,38 @@
     gl.enableVertexAttribArray(loc('uv')); gl.vertexAttribPointer(loc('uv'), 2, gl.FLOAT, false, st, 8);
     gl.enableVertexAttribArray(loc('a')); gl.vertexAttribPointer(loc('a'), 1, gl.FLOAT, false, st, 16);
     gl.uniform2f(gl.getUniformLocation(prog, 'world'), RIG.world[0], RIG.world[1]);
-    gl.uniform2f(gl.getUniformLocation(prog, 'atlas'), atlasW, atlasH);
+    uAtlas = gl.getUniformLocation(prog, 'atlas');
+    gl.uniform2f(uAtlas, atlasW, atlasH);
   }
+  /* ---- textura das robôs: só a pose visível fica na GPU (o resto nem é decodificado) ---- */
+  let uAtlas = null, atlasTex = null, robotTex = null, robotLoaded = '', robotWant = '';
+  function robotSrc(name) {
+    const r = ASSETS.robots;
+    if (r) return Object.prototype.hasOwnProperty.call(r, name) ? r[name] : null;
+    return /^rb_[a-z0-9]+$/.test(name) ? 'assets/robots/' + name + '.png' : null; // modo desenvolvimento
+  }
+  function loadRobotTex(name) {
+    if (robotWant === name) return;
+    robotWant = name; robotLoaded = '';
+    const src = robotSrc(name); if (!src) return;
+    const img = new Image();
+    img.onload = () => {
+      if (robotWant !== name) return; // trocou de pose antes de terminar
+      if (!robotTex) robotTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, robotTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      robotLoaded = name; robotSize = [img.width, img.height];
+    };
+    img.src = src;
+  }
+  let robotSize = [1, 1];
   const curView = () => VIEWS[R.view];
   function setView(v) {
     if (!VIEWS[v]) return;
     R.view = v;
+    if (VIEWS[v].tex) loadRobotTex(VIEWS[v].tex);
     const t = document.querySelector('#actions [data-act=turn]'); if (t) t.classList.toggle('on', v === 'back');
   }
   // troca de vista temporária (ex.: tomar dano), volta sozinha
@@ -504,6 +530,13 @@
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts);
     const view = curView();
+    if (view.tex) { // robô: textura própria, sem rubor/sono
+      if (robotLoaded !== view.tex) return;
+      gl.bindTexture(gl.TEXTURE_2D, robotTex); gl.uniform2f(uAtlas, robotSize[0], robotSize[1]);
+      gl.drawElements(gl.TRIANGLES, view.count, gl.UNSIGNED_SHORT, view.i0 * 2);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform2f(uAtlas, atlasW, atlasH);
+      return;
+    }
     if (!S.sleeping || R.view.startsWith('sleep_b')) gl.drawElements(gl.TRIANGLES, view.count, gl.UNSIGNED_SHORT, view.i0 * 2);
     gl.drawElements(gl.TRIANGLES, extra.count, gl.UNSIGNED_SHORT, extra.i0 * 2);
   }
@@ -613,7 +646,7 @@
       const inv = invert(p.M); apply(inv, wx, wy, tmp, 0);
       const lx = tmp[0] - p.x, ly = tmp[1] - p.y;
       if (lx < 0 || ly < 0 || lx >= p.w || ly >= p.h) continue;
-      if (alphaMap[(p.v + (ly | 0)) * atlasW + p.u + (lx | 0)] < 128) continue;
+      if (!curView().tex && alphaMap[(p.v + (ly | 0)) * atlasW + p.u + (lx | 0)] < 128) continue;
       return { part: p, lx: tmp[0], ly: tmp[1] };
     }
     return null;
@@ -934,7 +967,7 @@
   // toque no robô: sem afetar a afeição/bondade da Nyx
   function robotTouch(zone, f) {
     if (zone === 'head') { SP.hair.kick(60, 0); burst('heart', 2); SFX.play('pat'); return say('robotPat'); }
-    if (zone === 'glute_l' || zone === 'glute_r' || zone === 'chest') {
+    if (JIGGLE[zone]) {
       R.spam += f || 0.3;
       if (R.spam > 6) { burst('anger', 1); return say('robotSpam', true); }
       return say(zone === 'chest' ? 'robotSqueeze' : f > 0.7 ? 'robotSlapHard' : 'robotSlap', true);
@@ -1972,7 +2005,7 @@
     alphaMap = new Uint8Array(atlasW * atlasH);
     for (let i = 0; i < alphaMap.length; i++) alphaMap[i] = data[i * 4 + 3];
 
-    const tex = gl.createTexture();
+    const tex = atlasTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);

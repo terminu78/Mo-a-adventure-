@@ -120,3 +120,4 @@ button span { display: block; font-size: 20px; }
 #robotbar button { font-size: 13px; padding: 6px 10px; }
 #robotbar button[hidden] { display: none; }
 #coins { color: #ffd35c; font-size: 14px; }
+#panel > div { max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; } /* loja com muitos itens */

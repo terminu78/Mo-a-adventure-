@@ -427,8 +427,10 @@ def main(front, blink, sleep, out):
 
     import robots  # robôs compráveis (uma imagem por pose, física nos glúteos)
     rb_imgs, rb_views = robots.build()
-    small.update(rb_imgs)
-    atlas, pos = pack(small, width=1024)
+    (out / "robots").mkdir(exist_ok=True)
+    for n, im in rb_imgs.items():  # um PNG por pose (fora do atlas)
+        im.convert("RGB").quantize(40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out / "robots" / f"{n}.png", optimize=True)
+    atlas, pos = pack(small)
     atlas.save(out / "atlas.png", optimize=True)
 
     # Formato do motor (game/main.js): coordenadas do mundo com margem, pai, malha e física
@@ -498,7 +500,7 @@ def main(front, blink, sleep, out):
         head = next(c for c in cparts if c["name"] == head_name)
         return dict(parts=cparts, head=[head["x"] + head["w"] / 2, head["y"]], zones={})
     views["crawl_c"] = place(crawl, "c_head")
-    views.update(rb_views(pos, world[0], feet))
+    views.update(rb_views(world[0], feet))
     views["sit"] = place(sit, "s_head", -20)  # um pouco à esquerda: as pernas vão para a direita
     rig = dict(world=world, atlas=[atlas.width, atlas.height], parts=parts, sprites=sprites, views=views,
                anchors=dict(mouth=[ANCHORS["mouth"][0] / SCALE - ox, ANCHORS["mouth"][1] / SCALE - oy]))

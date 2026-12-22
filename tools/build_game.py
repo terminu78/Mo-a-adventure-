@@ -26,7 +26,10 @@ def main():
     rig = json.loads((ROOT / 'assets' / 'rig.json').read_text())
     atlas = base64.b64encode((ROOT / 'assets' / 'atlas.png').read_bytes()).decode()
     # Dados viram JSON (sem </script> possível dentro: '<' é escapado)
-    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas}).replace('<', '\\u003c')
+    # robôs: uma imagem por pose, decodificada só quando aparece na tela
+    robots = {p.stem: 'data:image/png;base64,' + base64.b64encode(p.read_bytes()).decode()
+              for p in sorted((ROOT / 'assets' / 'robots').glob('rb_*.png'))}
+    assets = json.dumps({'rig': rig, 'atlasUrl': 'data:image/png;base64,' + atlas, 'robots': robots}).replace('<', '\\u003c')
     assets_js = 'window.MOA_ASSETS=' + assets + ';'
 
     scripts = [assets_js, data_js, main_js]
