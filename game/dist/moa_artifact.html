@@ -1762,6 +1762,66 @@ window.MoaLab = function createLab(api) {
   return { open, openFam, frame, get active() { return active; } };
 };
 </script>
+<script>/* Fluidos de cenário (chuva, lama): gotas com gravidade + poça em colunas que escorre e nivela.
+   Custo fixo: arrays tipados criados uma vez, sem alocação por quadro. Só interage com o chão. */
+'use strict';
+(() => {
+  // flow = velocidade com que nivela, dry = px/s que seca, vol = altura que cada gota soma, thick = tamanho
+  const KINDS = [
+    { name: 'water', color: '#8fc7e8', g: 900, flow: 14, dry: 1.6, vol: 0.5, thick: 1.4 },
+    { name: 'mud', color: '#6b4a35', g: 700, flow: 1.6, dry: 0.12, vol: 1.6, thick: 3 },
+  ];
+  const ID = { water: 0, mud: 1 };
+
+  function create({ drops = 140, cols = 48, maxH = 14 } = {}) {
+    const x = new Float32Array(drops), y = new Float32Array(drops), vx = new Float32Array(drops), vy = new Float32Array(drops);
+    const kind = new Uint8Array(drops);
+    let n = 0; // vivas ficam sempre em [0, n): remover = trocar com a última
+    const pool = KINDS.map(() => new Float32Array(cols));
+    const flux = new Float32Array(cols + 1);
+    return {
+      get count() { return n; },
+      volume(k) { let s = 0; for (const h of pool[ID[k]]) s += h; return s; },
+      emit(k, px, py, pvx, pvy) {
+        if (n >= drops) return false; // teto: ignora, nunca cresce
+        x[n] = px; y[n] = py; vx[n] = pvx; vy[n] = pvy; kind[n] = ID[k]; n++; return true;
+      },
+      // w = largura da tela, floor = y do chão, scroll = px/s do cenário
+      step(dt, w, floor, scroll = 0) {
+        for (let i = n - 1; i >= 0; i--) {
+          const K = KINDS[kind[i]];
+          vy[i] += K.g * dt; x[i] += (vx[i] - scroll) * dt; y[i] += vy[i] * dt;
+          const inside = x[i] >= 0 && x[i] < w;
+          if (y[i] < floor && x[i] > -40 && x[i] < w + 40) continue;
+          if (inside) { const c = (x[i] / w * cols) | 0, h = pool[kind[i]]; h[c] = Math.min(maxH, h[c] + K.vol); }
+          n--; x[i] = x[n]; y[i] = y[n]; vx[i] = vx[n]; vy[i] = vy[n]; kind[i] = kind[n];
+        }
+        for (let k = 0; k < KINDS.length; k++) {
+          const K = KINDS[k], h = pool[k], r = Math.min(0.25, K.flow * dt); // <= 0.25 mantém estável
+          for (let c = 1; c < cols; c++) flux[c] = (h[c - 1] - h[c]) * r;
+          for (let c = 0; c < cols; c++) h[c] = Math.max(0, h[c] + flux[c] - flux[c + 1] - K.dry * dt);
+        }
+      },
+      draw(c, d, w, floor) { // um único path por tipo (poucas chamadas de desenho)
+        for (let k = 0; k < KINDS.length; k++) {
+          const K = KINDS[k], h = pool[k], cw = w / cols;
+          c.fillStyle = K.color; c.globalAlpha = k === ID.water ? 0.55 : 1;
+          c.beginPath(); c.moveTo(0, (floor + 3) * d);
+          for (let i = 0; i < cols; i++) c.lineTo((i + 0.5) * cw * d, (floor + 3 - (h[i] > 0.05 ? h[i] + 3 : 0)) * d);
+          c.lineTo(w * d, (floor + 3) * d);
+          for (let i = 0; i < n; i++) if (kind[i] === k) {
+            const len = K.thick + Math.min(9, Math.abs(vy[i]) * 0.014); // gota estica com a queda
+            c.rect(x[i] * d, y[i] * d, K.thick * d, len * d);
+          }
+          c.fill();
+        }
+        c.globalAlpha = 1;
+      },
+    };
+  }
+  window.MoaFluid = Object.freeze({ create });
+})();
+</script>
 <script>/* Moa Adventure — protótipo (namorada virtual / virtual pet)
  * Renderização: WebGL puro, 1 textura (atlas); cada vista é desenhada com 1 draw call.
  * Animação: malhas deformáveis com pontos de ancoragem (estilo Live2D) + física de mola.
@@ -2114,7 +2174,7 @@ window.MoaLab = function createLab(api) {
   const R = {
     t: 0, blinkT: 2, blink: 0, blush: 0, headTarget: 0, headHold: 0, sway: 0, swayTarget: 0,
     spam: 0, chew: 0, chewT: 0, happyEyes: 0, shiftT: 5, mode: 'room', view: 'front',
-    cam: { s: 1, x: 0, y: 0, lean: 0, fx: 1 }, mouth: 0, crawlPh: 0, crawlAmt: 0, help: 0, viewT: 0, viewBack: null,
+    cam: { s: 1, x: 0, y: 0, lean: 0, fx: 1 }, mouth: 0, run: 0, runPh: 0, crawlPh: 0, crawlAmt: 0, help: 0, viewT: 0, viewBack: null,
     // Sala (sentada no sofá): lift 0 = sentada, 1 = levantada; hip/lean/sx = rebolado
     sala: { lift: 0, vy: 0, held: false, auto: -1, autoT: 0, hip: 0, lean: 0, sx: 0, squash: 0, legT: 0 },
     // Clarise: scrub = esfregar (fase), sx/dy = deslocamento, squash = apertada (encoxada), wave = aceno
@@ -2151,7 +2211,7 @@ window.MoaLab = function createLab(api) {
       const view = VIEWS[vn];
       view.name = vn;
       view.parts = view.parts.slice().sort((p, q) => p.z - q.z);
-      view.i0 = idx.length;
+      view.i0 = idx.length; view.v0 = nv;
       for (const p of view.parts) {
         byName[p.name] = p;
         const [gx, gy] = p.grid;
@@ -2168,7 +2228,7 @@ window.MoaLab = function createLab(api) {
         nv += (gx + 1) * (gy + 1);
         p.M = mat(1, 0, 0, 1, 0, 0);
       }
-      view.count = idx.length - view.i0;
+      view.count = idx.length - view.i0; view.nv = nv - view.v0;
     }
     for (const vn in VIEWS) {
       const depth = (p) => (p.parent ? 1 + depth(byName[p.parent]) : 0);
@@ -2180,6 +2240,8 @@ window.MoaLab = function createLab(api) {
     extra.count = idx.length - extra.i0;
     if (nv > 65535) throw new Error('malha grande demais');
     verts = new Float32Array(nv * FLOATS);
+    for (const vn in VIEWS) { const v = VIEWS[vn]; v.gpu = verts.subarray(v.v0 * FLOATS, (v.v0 + v.nv) * FLOATS); }
+    extra.gpu = verts.subarray(extra.blush * FLOATS);
     for (const vn in VIEWS) for (const p of VIEWS[vn].parts) {
       const [gx, gy] = p.grid; let o = p.v0 * FLOATS;
       for (let j = 0; j <= gy; j++) for (let k = 0; k <= gx; k++, o += FLOATS) {
@@ -2275,8 +2337,26 @@ window.MoaLab = function createLab(api) {
   }
 
   const tmp = new Float32Array(2);
+  /* Corrida de costas (desenho inteiro): a malha dobra as pernas alternadas e balança os braços opostos.
+     Peso 0 no quadril/tronco, então tronco e coxas continuam alinhados. */
+  const GAIT = { cx: 121, hip: 226, foot: 366, lift: 0.2, armIn: 58, armOut: 88, armTop: 120, armLow: 215 };
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  function gait(x, y, out) {
+    const G = GAIT, s = Math.sin(R.runPh), side = smooth(-9, 9, x - G.cx); // 0 = perna esq., 1 = dir.
+    const up = (Math.max(0, s) * (1 - side) + Math.max(0, -s) * side) * R.run;
+    let ox = 0, oy = 0;
+    if (y > G.hip) {
+      const k = (y - G.hip) / (G.foot - G.hip);
+      oy -= up * G.lift * (G.foot - G.hip) * k * smooth(0, 0.35, k); // pé sobe, coxa encurta
+      ox += (G.cx - x) * 0.18 * up * k;                              // pé entra na linha do corpo
+    } else {
+      const arm = smooth(G.armIn, G.armOut, Math.abs(x - G.cx)) * smooth(G.armTop, G.armLow, y);
+      oy -= arm * (side > 0.5 ? s : -s) * 16 * R.run;
+    }
+    out[0] = x + ox; out[1] = y + oy;
+  }
   function writeVertices() {
-    const view = curView();
+    const view = curView(), running = R.run > 0.01 && R.view === 'back';
     for (const p of view.parts) {
       const [gx, gy] = p.grid; const b = p.base; const M = p.M;
       let o = p.v0 * FLOATS;
@@ -2294,6 +2374,7 @@ window.MoaLab = function createLab(api) {
             if (d < 1) { const f = (1 - d) * (1 - d); x += sp.x * f; if (w.axis !== 'x') y += sp.y * f; }
           }
         }
+        if (running) { gait(x, y, tmp); x = tmp[0]; y = tmp[1]; }
         apply(M, x, y, verts, o);
       }
     }
@@ -2328,8 +2409,9 @@ window.MoaLab = function createLab(api) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts);
-    const view = curView();
+    const view = curView(), B = FLOATS * 4; // envia só a vista atual e os extras (não as 16 vistas)
+    gl.bufferSubData(gl.ARRAY_BUFFER, view.v0 * B, view.gpu);
+    gl.bufferSubData(gl.ARRAY_BUFFER, extra.blush * B, extra.gpu);
     if (!S.sleeping || R.view.startsWith('sleep_b')) gl.drawElements(gl.TRIANGLES, view.count, gl.UNSIGNED_SHORT, view.i0 * 2);
     gl.drawElements(gl.TRIANGLES, extra.count, gl.UNSIGNED_SHORT, extra.i0 * 2);
   }
@@ -2380,6 +2462,18 @@ window.MoaLab = function createLab(api) {
     for (let i = 0; i < n; i++) spawn(kind, c.x, c.y, (Math.random() - 0.5) * 120, -60 - Math.random() * 90, 1 + Math.random() * 0.6);
   }
   const GLYPH = { plate: '🍽️', coin: '🪙', bubble: '🫧', steam: '💨', kiss: '💋', ghost: '👻', note: '🎵', heart: '❤️', anger: '💢', sparkle: '✨', z: '💤', dizzy: '💫', hand: '✋', pow: '💥', crumb: '' };
+  // emoji vira bitmap uma vez só (fillText de emoji a cada quadro é caro e varia com a cor atual)
+  const EMOJI = new Map();
+  function emoji(c, text, size, x, y) { // centrado; medidas em px do canvas
+    let b = EMOJI.get(text);
+    if (!b) {
+      b = document.createElement('canvas'); b.width = b.height = 128;
+      const q = b.getContext('2d'); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#fff';
+      q.font = '96px system-ui, sans-serif'; q.fillText(text, 64, 64); EMOJI.set(text, b);
+    }
+    const w = size * 128 / 96; c.drawImage(b, x - w / 2, y - w / 2, w, w);
+  }
+  function setText(el, v) { v = String(v); if (el.textContent !== v) el.textContent = v; } // evita refazer o layout à toa
   function stepParticles(dt) {
     const dpr = fxScale;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2399,8 +2493,7 @@ window.MoaLab = function createLab(api) {
         p.vy += 300 * dt; ctx.fillStyle = '#e8c27a'; ctx.fillRect(p.x * dpr, p.y * dpr, 3 * dpr, 3 * dpr);
       } else {
         p.vx *= 0.96; p.vy *= 0.97;
-        ctx.font = `${18 * dpr}px system-ui, sans-serif`;
-        ctx.fillText(GLYPH[p.kind], p.x * dpr, p.y * dpr);
+        emoji(ctx, GLYPH[p.kind], 18 * dpr, p.x * dpr, p.y * dpr);
       }
     }
     ctx.globalAlpha = 1;
@@ -3005,7 +3098,7 @@ window.MoaLab = function createLab(api) {
     S.fome = clamp(S.fome - D.games.hungerCost, 0, 100);
     mood(score > 0 ? 6 : -2); addXp(xp); save();
     GAME = null; ghud.hidden = true; $('#actions').hidden = false;
-    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; R.crawlAmt = 0; bctx.clearRect(0, 0, bg.width, bg.height);
+    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; R.crawlAmt = 0; R.run = 0; bctx.clearRect(0, 0, bg.width, bg.height);
     if (R.view !== 'fallen') setView('front');
     stage.classList.remove('trench');
     showPanel(record ? 'Novo recorde! 🎉' : 'Fim de jogo', [`Pontos: ${score}`, `Recorde: ${S[best]}`, `+${xp} de afeição`], [
@@ -3014,8 +3107,8 @@ window.MoaLab = function createLab(api) {
     ]);
   }
   function setGameHud(score, lives, max) {
-    gscore.textContent = String(score);
-    glives.textContent = '❤'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, max - lives));
+    setText(gscore, String(score));
+    setText(glives, '❤'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, max - lives)));
   }
 
   /* ---- Corrida: vista de costas, 3 pistas; deslize para os lados para desviar e para cima para pular ---- */
@@ -3039,8 +3132,7 @@ window.MoaLab = function createLab(api) {
     const laneOff = () => cssRect.w * 0.3;
     function drawItem(c, it) {
       const p = proj(it.z), x = SW / 2 + it.lane * laneOff() * p.f;
-      c.font = `${Math.round(46 * p.f * fxScale)}px system-ui, sans-serif`;
-      c.fillText(it.icon, x * fxScale, (p.y - 18 * p.f) * fxScale);
+      emoji(c, it.icon, 46 * p.f * fxScale, x * fxScale, (p.y - 18 * p.f) * fxScale);
     }
     return {
       update(dt) {
@@ -3074,7 +3166,8 @@ window.MoaLab = function createLab(api) {
         if (G.jumpT > 0) G.jumpT -= dt;
         const jumpY = G.jumpT > 0 ? -Math.sin(Math.PI * (1 - G.jumpT / JUMP)) * 70 : 0;
         R.cam.s = 0.5; R.cam.x = (G.laneX * laneOff() / cssRect.w) * RIG.world[0];
-        R.cam.y = jumpY - Math.abs(Math.sin(R.t * 11)) * 5 * (G.jumpT > 0 ? 0 : 1);
+        R.cam.y = jumpY - Math.abs(Math.cos(R.runPh)) * 5 * (G.jumpT > 0 ? 0 : 1);
+        R.runPh += dt * (9 + G.speed * 5); R.run += ((G.jumpT > 0 ? 0.35 : 1) - R.run) * Math.min(1, dt * 10); // passada acompanha a velocidade
         R.cam.lean = (G.lane - G.laneX) * 0.12;
         setGameHud(G.score, G.lives, 3);
       },
@@ -3228,8 +3321,8 @@ window.MoaLab = function createLab(api) {
         for (let l = 0; l < 3; l++) G.flash[l] = Math.max(0, G.flash[l] - dt);
         for (const f of G.fb) { f.t -= dt; f.y -= 40 * dt; }
         G.fb = G.fb.filter((f) => f.t > 0);
-        gscore.textContent = String(G.score);
-        glives.textContent = 'x' + G.combo + '  ' + '❤'.repeat(Math.max(0, G.maxMiss - G.miss));
+        setText(gscore, String(G.score));
+        setText(glives, 'x' + G.combo + '  ' + '❤'.repeat(Math.max(0, G.maxMiss - G.miss)));
         if (now > END || G.miss >= G.maxMiss) this.finish();
       },
       drawBack() {},
@@ -3268,12 +3361,20 @@ window.MoaLab = function createLab(api) {
     setView('crawl_c'); setRoom('run'); stage.classList.add('trench'); say('trenchStart', true);
     const G = { dist: 0, goal: 100, lives: 3, hold: false, phase: 'calm', pt: 2.5, inv: 0, ph: 0, prevS: 0,
       over: false, overT: 0, won: false, flash: 0, tracers: [], low: 1, tip: 3 };
+    const FL = window.MoaFluid.create(), floor = () => SH - 34; // chuva e lama sobre os sacos de areia
+    let rain = 0;
+    function splash(n) { // lama espirra do chão
+      const x = SW * (0.3 + Math.random() * 0.4);
+      for (let i = 0; i < n; i++) FL.emit('mud', x, floor() - 4, (Math.random() - 0.5) * 220, -90 - Math.random() * 130);
+    }
     const gp = curView().parts.find((p) => p.warps.some((w) => w.key === 'glute_l'));
     const glute = gp.warps.find((w) => w.key === 'glute_l');
     function backY() { apply(gp.M, glute.cx, glute.cy - glute.ry * 0.9, tmp, 0); return worldToCss(tmp[0], tmp[1]).y; }
     const score = () => Math.floor(G.dist * 10) + (G.won ? 500 + G.lives * 200 : 0);
     return {
       update(dt) {
+        for (rain += dt * 45; rain >= 1; rain--) FL.emit('water', Math.random() * (SW + 40), -10, -40, 380);
+        FL.step(dt, SW, floor(), G.hold && !G.over ? 40 : 0);
         if (G.over) { G.overT -= dt; if (G.overT <= 0) this.finish(); return; }
         G.pt -= dt; // fogo inimigo: calmo -> aviso -> rajada
         if (G.pt <= 0) {
@@ -3292,7 +3393,7 @@ window.MoaLab = function createLab(api) {
         if (moving) {
           G.dist += dt * 6; G.ph += dt * 7;
           const s = Math.sign(Math.sin(G.ph));
-          if (s !== G.prevS) { G.prevS = s; SP.glute_l.kick(s * 35, 45); SP.chest.kick(0, 30); SP.hair.kick(s * 40, 0); }
+          if (s !== G.prevS) { G.prevS = s; splash(6); SP.glute_l.kick(s * 35, 45); SP.chest.kick(0, 30); SP.hair.kick(s * 40, 0); }
         }
         G.inv -= dt;
         if (G.phase === 'fire' && moving && G.inv <= 0) { // levantou durante a rajada = levou tiro
@@ -3308,8 +3409,8 @@ window.MoaLab = function createLab(api) {
         R.crawlPh = G.ph; R.crawlAmt += ((moving ? 1 : 0) - R.crawlAmt) * Math.min(1, dt * 8);
         G.flash = Math.max(0, G.flash - dt);
         G.tip = Math.max(0, G.tip - dt);
-        gscore.textContent = Math.floor(G.dist) + ' / ' + G.goal + ' m';
-        glives.textContent = '❤'.repeat(Math.max(0, G.lives)) + '🖤'.repeat(Math.max(0, 3 - G.lives));
+        setText(gscore, Math.floor(G.dist) + ' / ' + G.goal + ' m');
+        setText(glives, '❤'.repeat(Math.max(0, G.lives)) + '🖤'.repeat(Math.max(0, 3 - G.lives)));
       },
       drawBack() { // céu noturno, luzes de sinalizador, arame farpado e parede de trás
         const c = bctx, d = fxScale, hz = SH * 0.86; // céu atrás dela: silhueta bem visível
@@ -3345,6 +3446,7 @@ window.MoaLab = function createLab(api) {
         for (let row = 0; row < 2; row++) for (let x = -off - row * 28; x < SW + 56; x += 56) {
           ctx.beginPath(); ctx.ellipse((x + 28) * d, (top + row * 16 + 8) * d, 28 * d, 10 * d, 0, 0, 6.283); ctx.fill(); ctx.stroke();
         }
+        FL.draw(ctx, d, SW, floor());
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         if (G.phase !== 'calm' && !G.over) {
           ctx.font = `bold ${22 * d}px system-ui, sans-serif`; ctx.fillStyle = G.phase === 'warn' ? '#ffd35c' : '#ff5c7a';
@@ -3422,8 +3524,8 @@ window.MoaLab = function createLab(api) {
         R.cam.y = moving ? -Math.abs(Math.sin(G.ph)) * 3 : 0;
         R.cam.lean = moving ? Math.sin(G.ph) * 0.03 : 0;
         G.flash = Math.max(0, G.flash - dt); G.tip = Math.max(0, G.tip - dt);
-        gscore.textContent = '🗝️ ' + G.keys + ' / ' + G.goal;
-        glives.textContent = '❤'.repeat(Math.max(0, G.lives)) + '🖤'.repeat(Math.max(0, 3 - G.lives));
+        setText(gscore, '🗝️ ' + G.keys + ' / ' + G.goal);
+        setText(glives, '❤'.repeat(Math.max(0, G.lives)) + '🖤'.repeat(Math.max(0, 3 - G.lives)));
       },
       drawBack() { // quarto escuro com luar e o monstro no alto
         const c = bctx, d = fxScale;
@@ -3674,12 +3776,12 @@ window.MoaLab = function createLab(api) {
   function startScene(make) {
     if (S.sleeping || S.fainted) return;
     exitSala(); tray.hidden = true; setRoom('room'); camReset();
-    $('#actions').hidden = true; ghud.hidden = false; gscore.textContent = ''; glives.textContent = '';
+    $('#actions').hidden = true; ghud.hidden = false; setText(gscore, ''); setText(glives, '');
     GAME = make();
   }
   function endScene() {
     GAME = null; ghud.hidden = true; $('#actions').hidden = false;
-    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; R.crawlAmt = 0;
+    R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; R.crawlAmt = 0; R.run = 0;
     setView('front'); curtain.hidden = true; fade.className = ''; fade.textContent = '';
     bctx.clearRect(0, 0, bg.width, bg.height);
     save();
@@ -3844,7 +3946,7 @@ window.MoaLab = function createLab(api) {
     document.body.classList.add('inlab'); LAB.openFam();
     addXp(2); mood(2);
   }
-  function clarHud(text) { gscore.textContent = text; glives.textContent = ''; }
+  function clarHud(text) { setText(gscore, text); setText(glives, ''); }
   function camReset() { R.cam.s = 1; R.cam.x = 0; R.cam.y = 0; R.cam.lean = 0; R.cam.fx = 1; }
   function enterClarise() {
     exitSala(); tray.hidden = true; $('#actions').hidden = true; ghud.hidden = false;
@@ -4214,7 +4316,7 @@ window.MoaLab = function createLab(api) {
       G.over = true; G.win = win; G.overT = win ? 2.4 : 1.6; G.hold = G.spin = null;
       say(win ? 'm_free' : 'm_fail', true); SFX.play(win ? 'coin' : 'miss'); refresh();
     }
-    say('m_help', true); refresh(); gscore.textContent = '⛏️'; glives.textContent = '';
+    say('m_help', true); refresh(); setText(gscore, '⛏️'); setText(glives, '');
     return {
       update(dt) {
         for (const f of G.fb) f.t -= dt; G.fb = G.fb.filter((f) => f.t > 0);
@@ -4320,7 +4422,7 @@ window.MoaLab = function createLab(api) {
   /* ---- casa da Camila ---- */
   function camHouse(quiet) {
     setView('camila_pe'); setRoom('camhouse'); camReset(); cmReset(); bctx.clearRect(0, 0, bg.width, bg.height);
-    gscore.textContent = S.camBest ? '⭐ ' + S.camBest : ''; glives.textContent = '';
+    setText(gscore, S.camBest ? '⭐ ' + S.camBest : ''); setText(glives, '');
     if (!quiet) say(S.camFriend ? 'm_hello' : 'm_invite', true);
     let menuT = quiet ? 0 : 1.6;
     return Object.assign({}, sceneBase, {
@@ -4357,7 +4459,7 @@ window.MoaLab = function createLab(api) {
         auto: [G.auto ? '⏸️ Automático' : '🔁 Automático', false, G.auto],
         oil: ['🧴 Óleo', false, G.oil],
       });
-      gscore.textContent = `⭐ ${G.pts}  ♥ ${G.count}`;
+      setText(gscore, `⭐ ${G.pts}  ♥ ${G.count}`);
     };
     clarbar.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;

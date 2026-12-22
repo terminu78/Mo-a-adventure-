@@ -23,3 +23,8 @@
 - Modo Fuckable Ass (Interagir, ❤ Nv 6, `D.fam`): Nyx deitada de costas (`art/source/nyx_costas_deitada.png` → `python3 tools/nyx_back.py` → `game/assets/nyx_back.*`). Roda no motor da Casa Mágica, só bunda e pernas visíveis (cabeça/braços escondíveis), sem bateria e sem limite: Pounding em 4 velocidades, Twerk, Deep push, Invisível, Clímax; parceiro cilindro ou corpo (👤), zoom e firmeza.
 - Brinquedo rosa (`art/source/brinquedo_rosa.webp` → `python3 tools/toy.py` → `game/assets/toy.png`): parceiro no Fuckable Ass (👤 alterna cilindro / corpo / brinquedo) e item 🩷 no sofá da Sala (Nv 6).
 - Tela principal: zoom (roda, pinça, ＋ － ⟲) e boca que abre ao trazer comida e mastiga.
+
+## Desempenho, corrida e fluidos
+- Render: só os vértices da vista atual vão para a GPU, emojis ficam em cache como bitmap e o placar só mexe no DOM quando muda.
+- Corrida: marcha por deformação da malha na vista de costas (`GAIT` em `game/main.js`): pernas alternadas, braços opostos, tronco e quadril fixos.
+- Fluidos de cenário (`game/fluid.js`): gotas + poça em colunas que escorre, nivela, acumula e seca, com teto fixo de gotas. Usado na Trincheira (chuva e lama); ajustes em `KINDS`.
