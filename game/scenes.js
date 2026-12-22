@@ -91,6 +91,17 @@ window.MoaScenes = function MoaScenes(api) {
     const ph = proj.phys;
     ctl.append(mk('⏩', 0.25, 3, 0.05, 1, (v) => { P.speed = v; }), mk('🍑', 0, 1, 0.01, ph.firm == null ? 0.35 : ph.firm, (v) => { P.firm = v; }),
       mk('💥', 0, 5, 0.05, ph.force, (v) => { ph.force = v; }));
+    // 🦴 simulador: arrastar membros/corpo, ragdoll, encaixe
+    const sim = el('button', null, '🦴 Simular'), rag = el('button', null, '🪂 Ragdoll'), kick = el('button', null, '💥'), rst = el('button', null, '↺');
+    rag.hidden = kick.hidden = rst.hidden = true; kick.setAttribute('aria-label', 'Empurrão'); rst.setAttribute('aria-label', 'Resetar');
+    const syncSim = () => { sim.classList.toggle('on', P.simOn); rag.classList.toggle('on', proj.sim.ragdoll); rag.hidden = kick.hidden = rst.hidden = !P.simOn; };
+    sim.addEventListener('click', () => { P.simOn = !P.simOn; P.simReset(); syncSim(); if (P.simOn) api.toast('Arraste braços, pernas e o corpo. Toque rápido = tapa.'); });
+    rag.addEventListener('click', () => { proj.sim.ragdoll = !proj.sim.ragdoll; if (proj.sim.ragdoll) proj.sim.anchor = false; syncSim(); });
+    kick.addEventListener('click', () => { for (const c of proj.chars) P.push(c.id, (Math.random() - 0.5) * 900, -700); P.playSound('thump'); });
+    rst.addEventListener('click', () => P.simReset());
+    if (proj.sim.attach.length) { P.simOn = true; } // cena com encaixe já começa simulando
+    syncSim();
+    ctl.append(sim, rag, kick, rst);
     const back = el('button', null, '↩ Lista'); back.addEventListener('click', showList); ctl.append(back);
     if (!acts.isConnected) bar.append(acts);
     bar.append(ctl);
@@ -100,17 +111,23 @@ window.MoaScenes = function MoaScenes(api) {
     cv.style.touchAction = 'none';
     cv.addEventListener('pointerdown', (e) => {
       const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, h = P.hit(x, y);
-      if (!h || h.b < 0) return;
+      if (!h || (h.b < 0 && !P.simOn)) return;
       cv.setPointerCapture(e.pointerId);
       d = { h, x, y, t0: performance.now(), moved: false, sq: false };
-      d.lp = setTimeout(() => { if (d && !d.moved) { P.squeeze(h, 0.35); d.sq = true; } }, 350);
+      if (h.b >= 0) d.lp = setTimeout(() => { if (d && !d.moved) { P.squeeze(h, 0.35); d.sq = true; } }, 350);
     });
     cv.addEventListener('pointermove', (e) => {
       if (!d) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      if (Math.hypot(x - d.x, y - d.y) > 6) d.moved = true;
-      if (d.moved) P.pull(d.h, (x - d.x) / P.view.s / d.h.char.s, (y - d.y) / P.view.s / d.h.char.s);
+      if (!d.moved && Math.hypot(x - d.x, y - d.y) > 6) { d.moved = true; if (P.simOn) { d.sim = true; P.grab(d.h, ...P.toStage(d.x, d.y)); } }
+      if (d.sim) P.drag(...P.toStage(x, y));
+      else if (d.moved) P.pull(d.h, (x - d.x) / P.view.s / d.h.char.s, (y - d.y) / P.view.s / d.h.char.s);
     });
-    const up = () => { if (!d) return; clearTimeout(d.lp); if (!d.moved && !d.sq && performance.now() - d.t0 < 350) P.slap(d.h); P.release(d.h); d = null; };
+    const up = () => {
+      if (!d) return; clearTimeout(d.lp);
+      if (d.sim) P.ungrab();
+      else { if (!d.moved && !d.sq && performance.now() - d.t0 < 350) P.slap(d.h); P.release(d.h); }
+      d = null;
+    };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   }
   function loop(now) {

@@ -15,7 +15,7 @@ para sprite sheet.
 
 | Lugar | O que tem |
 |---|---|
-| **Topo** | 📄 Novo · 📂 Abrir · 💾 Salvar · 📤 Exportar · ↶ ↷ desfazer/refazer · **📥 Importar PNG/JPG** · 🧸 Brinquedo · modos **🧩 Montar / 🎞️ Animar / 🍑 Física / ✨ Efeitos / ▶ Testar** · ❓ Ajuda |
+| **Topo** | 📄 Novo · 📂 Abrir · 💾 Salvar · 📤 Exportar · ↶ ↷ desfazer/refazer · **📥 Importar PNG/JPG** · 🧸 Brinquedo · modos **🧩 Montar / 🎞️ Animar / 🍑 Física / ✨ Efeitos / 🦴 Simular / ▶ Testar** · ❓ Ajuda |
 | **Esquerda (biblioteca)** | **Personagens** (todos os do jogo), **Cenários** (cenas prontas e fundos), **Imagens** (ícones, objetos e sprites do jogo + as suas) e **Meus** (seus personagens) |
 | **Meio** | O palco (a área tracejada é o quadro da cena), as ferramentas à direita e a **linha do tempo** embaixo |
 | **Direita (inspetor)** | Ajustes da cena, dos personagens, da peça selecionada e da chave |
@@ -206,6 +206,48 @@ Escolha uma imagem (ou toque numa imagem da biblioteca) e:
 3. **Animações prontas:** Respirar, Twerk, Pounding, Rebolar e Quicar.
 4. **✨ Animar esta imagem:** ela entra na cena e o Animador abre o 🍑 Física para você ajustar as áreas.
 
+## 5g. 🦴 Simulador (esqueleto, ragdoll e encaixe)
+
+O esqueleto sai das peças: cada peça com **pai** é um osso que gira no seu **pivô ◎**. Por isso, monte bem no 🧩 Montar (pivô na junta, pai certo).
+Os ossos aparecem por cima (amarelo = junta, rosa = raiz). Você pode esconder com **🦴 Mostrar ossos**.
+
+**Mexer**
+- **Arrastar mão, pé ou cabeça:** o membro segue pelas juntas até o tronco (IK, até 4 ossos).
+- **Arrastar o tronco (peça sem pai):** move o corpo inteiro. Soltando em movimento, ele é jogado.
+- **Toque rápido numa área 🍑:** tapa.
+- A animação continua por baixo (▶/⏸ Animação), e o simulador soma por cima.
+
+**Física**
+
+| Controle | O que faz |
+|---|---|
+| 🪂 Ragdoll | Gravidade no corpo e nas juntas: os membros caem e balançam |
+| 📌 Preso no lugar | Só os membros caem. Desligado, o corpo todo cai, quica no chão, tomba e bate nas bordas da cena |
+| Gravidade, Quique, Atrito | Força da queda, quanto quica, quanto escorrega |
+| Rigidez das juntas | 0 = boneco mole; 1 = volta rápido para a pose |
+| Flexibilidade (°) | Quanto cada junta pode girar além da pose |
+| Altura do chão / 🛋️ Sofá | Linha verde = chão. O sofá é uma plataforma rosa (posição, altura e largura) |
+
+Use **↺ Resetar** para voltar à pose e **💥 Empurrão** para jogar o selecionado para cima.
+
+**🔗 Encaixe (parceiro / brinquedo)**
+- Precisa de 2 personagens (ex.: Cilindro, 🧸 Brinquedo ou Namorado + Nyx).
+- Em **➕ Novo encaixe**, escolha *quem* encaixa e toque em **🎯 Escolher ponto** e depois no corpo da outra.
+- Ajuste a direção (de onde vem), profundidade, velocidade e força, e um som opcional.
+- A cada ida ao fundo ele empurra o corpo e sacode a física.
+
+**📸 Poses**
+- **Salvar pose** guarda a pose atual do personagem selecionado.
+- **▶ Aplicar** coloca o personagem nela.
+- **◆ Virar chave** grava a pose como chaves no tempo atual da animação.
+
+**⏺ Gravar simulação** transforma tudo o que acontecer (arrastar, quedas, encaixe, tapas) numa animação editável, como o ⏺ do Testar.
+
+**No jogo (🎬 Minhas cenas)**
+- **🦴 Simular** liga o modo; aí dá para arrastar membros e corpo.
+- **🪂 Ragdoll** solta o corpo, **💥** empurra e **↺** reseta.
+- Cenas com encaixe já começam simulando.
+
 ## 6. Testar (modo ▶ Testar)
 
 Ele funciona como no jogo:
@@ -296,7 +338,11 @@ Um arquivo .moa não executa nada: ele contém só dados.
     "tracks": { "c1/_root": [{ "t": 0, "y": 0 }, { "t": 0.25, "y": -6 }, { "t": 0.5, "y": 0 }],
                 "c1/p1":    [{ "t": 0, "r": -3, "e": "ease" }, { "t": 0.25, "r": 3 }] },
     "ev": [{ "t": 0.25, "s": "slap" }]
-  }]
+  }],
+  "sim": { "ragdoll": false, "anchor": true, "grav": 1, "stiff": 0.35, "flex": 120, "bounce": 0.25, "fric": 0.6, "floor": 0.97,
+           "sofa": { "on": false, "x": 0.15, "y": 0.78, "w": 0.7 },
+           "attach": [{ "who": "c2", "to": "c1/p1", "lx": 40, "ly": 90, "ang": 90, "depth": 0.3, "speed": 1.5, "force": 1, "on": true, "s": "slap" }] },
+  "poses": [{ "id": "o1", "name": "Pose 1", "char": "c1", "r": { "p1": 15 }, "root": [0, 0, 0] }]
 }
 ```
 

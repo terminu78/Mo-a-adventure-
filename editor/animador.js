@@ -300,11 +300,13 @@
   /* ===================== modos e ferramentas ===================== */
   const TOOLS = { rig: [['move', '✥', 'Mover a peça (os filhos vão junto; Alt = sozinha)'], ['pivot', '◎', 'Mudar o pivô (ponto onde a peça gira)'], ['scale', '⤢', 'Tamanho da peça']],
     anim: [['rot', '↻', 'Girar no pivô'], ['move', '✥', 'Mover'], ['scale', '⤢', 'Esticar']],
-    phys: [['bump', '🍑', 'Mexer nas áreas de física (centro e bordas)']], fx: [], test: [] };
+    phys: [['bump', '🍑', 'Mexer nas áreas de física (centro e bordas)']], fx: [], sim: [], test: [] };
   TOOLS.rig.splice(1, 0, ['rot', '↻', 'Girar o personagem inteiro (selecione 🧍)']);
   function setMode(m) {
-    ED.mode = m; document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
-    if (P.rec && m !== 'test') toggleRec();
+    const prev = ED.mode; ED.mode = m; document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    if (P.rec && m !== prev) toggleRec();
+    if (m === 'sim' && !P.simOn) P.simReset();
+    P.simOn = m === 'sim'; ED.pickAttach = null;
     P.rest = m === 'rig'; P.playing = m === 'test' || m === 'fx'; if (m === 'rig') P.t = 0;
     const tl = TOOLS[m]; if (!tl.some((t) => t[0] === ED.tool)) ED.tool = tl.length ? tl[0][0] : null;
     document.body.dataset.mode = m;
@@ -324,6 +326,7 @@
       anim: 'Animar: escolha o tempo embaixo, arraste a peça (↻ gira, ✥ move). A chave é gravada sozinha.',
       phys: 'Física: selecione a peça, ➕ área de física à direita; arraste o centro/bordas. Toque fora para testar o tapa.',
       fx: 'Efeitos: crie partículas, escolha os efeitos de toque e monte habilidades à direita. Toque no palco para ver o efeito.',
+      sim: 'Simulador: arraste membros (IK) e o corpo; 🪂 ragdoll com gravidade, chão e sofá; 🔗 encaixe com vai-e-vem; 📸 poses e ⏺ gravar viram animação.',
       test: 'Testar: botões tocam animações e habilidades. Toque = tapa, arrastar = puxar, segurar = apertar. ⏺ grava tudo como animação.' };
     $('#hint').textContent = H2[ED.mode];
   }
@@ -404,6 +407,7 @@
     box.append(s1);
 
     if (ED.mode === 'fx') { fxPanel(box); return; }
+    if (ED.mode === 'sim') { simPanel(box); return; }
     if (ED.mode === 'phys') box.append(physLimits());
     const ch = selChar(), q = selPart();
     if (ch && q) box.append(partPanel(ch, q));
@@ -654,6 +658,19 @@
     if (PT.size === 2) { const [a, b] = [...PT.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: P.view.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ox: P.view.ox, oy: P.view.oy }; drag = null; return; }
     const x = e.offsetX, y = e.offsetY;
     if (e.button === 1 || e.button === 2 || ED.space) { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+    if (ED.mode === 'sim') {
+      const h = P.hit(x, y);
+      if (ED.pickAttach != null) {
+        const a = proj.sim.attach[ED.pickAttach];
+        if (h && a && h.char.id !== a.who) { a.to = h.key; a.lx = h.part.x + h.lx - h.part.x; a.ly = h.ly; ED.pickAttach = null; commit(); refresh(); toast('Ponto do encaixe escolhido.'); }
+        else toast('Toque no corpo de outro personagem.');
+        return;
+      }
+      if (!h) { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+      ED.sel = { char: h.char.id, part: h.part.id, bump: -1 };
+      drag = { sim: h, x, y, t0: performance.now(), moved: false };
+      return;
+    }
     if (ED.mode === 'fx') {
       const f = proj.fx.find((v) => v.id === ED.fxSel) || proj.fx[0];
       if (f) P.emit(f, P.toStage(x, y), true); else toast('Crie um efeito à direita (➕ Novo efeito).');
@@ -696,6 +713,10 @@
     if (!drag) return;
     const x = e.offsetX, y = e.offsetY, dx = (x - drag.x) / P.view.s, dy = (y - drag.y) / P.view.s;
     if (drag.pan) { P.view.ox = drag.ox + x - drag.x; P.view.oy = drag.oy + y - drag.y; return; }
+    if (drag.sim) {
+      if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) > 6) { drag.moved = true; P.grab(drag.sim, ...P.toStage(drag.x, drag.y)); }
+      if (drag.moved) P.drag(...P.toStage(x, y)); return;
+    }
     if (drag.touch) {
       if (Math.hypot(x - drag.x, y - drag.y) > 6) drag.moved = true;
       if (drag.moved) P.pull(drag.touch, dx / (drag.touch.char.s || 1), dy / (drag.touch.char.s || 1)); return;
@@ -743,6 +764,7 @@
   const endPtr = (e) => {
     PT.delete(e.pointerId); if (PT.size < 2) pinch = null;
     if (!drag) return;
+    if (drag.sim) { if (drag.moved) P.ungrab(); else if (drag.sim.b >= 0) P.slap(drag.sim); drag = null; return; }
     if (drag.touch) {
       clearTimeout(drag.lp);
       if (!drag.moved && !drag.sq && performance.now() - drag.t0 < 350) P.slap(drag.touch);
@@ -764,6 +786,7 @@
     // borda do palco
     const [x0, y0] = P.toScreen(0, 0), [x1, y1] = P.toScreen(proj.w, proj.h);
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.setLineDash([4, 4]); c.strokeRect(x0, y0, x1 - x0, y1 - y0); c.setLineDash([]);
+    if (ED.mode === 'sim') { drawSimOverlay(c); return; }
     if (ED.mode === 'test' || ED.mode === 'fx') return;
     const ch = selChar(); if (!ch || !P.roots) return;
     // pivôs e ligações de todas as peças do personagem
@@ -961,6 +984,7 @@
       ['⚙️ Física sem limite', 'No 🍑 Física: dureza (1 = parado), deformação máxima, força e velocidade da cena toda. ⚙️ Gerar cria movimento automático (onda, quique, mola).'],
       ['🎵 Sons', 'Importe MP3/WAV/OGG (modo ✨ Efeitos ou 🎵＋ na linha do tempo). Use com 🔊＋, nos toques e nas habilidades. O vídeo exportado sai com som.'],
       ['📥 Importar PNG/JPG', 'Imagem inteira com física, recortar em peças (desenhe contornos), quadro a quadro (várias imagens ou sprite sheet) ou peças separadas. Também dá para arrastar arquivos para a janela.'],
+      ['🦴 Simulador', 'Arraste membros (IK) ou o corpo. 🪂 Ragdoll com gravidade, chão e sofá; 🔗 Encaixe com vai-e-vem que empurra o corpo; 📸 poses salvas viram chave; ⏺ grava a simulação como animação.'],
       ['Atalhos', 'Espaço = tocar/pausar · Ctrl+Z/Ctrl+Y = desfazer/refazer · Ctrl+S = salvar · roda/pinça = zoom · arrastar fundo = mover a vista · Shift ao girar = passos de 15°.'],
     ];
     for (const [t, d] of steps) { b.append(el('h4', null, t), el('p', null, d)); }
@@ -1102,7 +1126,7 @@
 
   /* ===================== gravar a jogada (vira animação editável) ===================== */
   function toggleRec() {
-    if (!P.rec) { P.startRec(); P.playing = true; toast('⏺ Gravando: toque, puxe, use as habilidades e troque de animação.'); renderTest(); return; }
+    if (!P.rec) { P.startRec(); if (ED.mode === 'test') P.playing = true; toast('⏺ Gravando: toque, puxe, use as habilidades e troque de animação.'); refresh(); return; }
     const n = proj.clips.filter((c) => c.name.startsWith('Gravação')).length + 1, clip = P.stopRec('Gravação ' + n);
     if (!clip) { renderTest(); return toast('Gravação curta demais.'); }
     const nk = proj.clips.reduce((a, c) => a + Object.values(c.tracks).reduce((b, k) => b + k.length, 0), 0) + Object.values(clip.tracks).reduce((b, k) => b + k.length, 0);
@@ -1507,6 +1531,98 @@
     modal('✂️ Recortar em peças', b); draw();
   }
 
+
+  /* ===================== 🦴 Simulador (esqueleto, ragdoll, chão, encaixe, poses) ===================== */
+  function simPanel(box) {
+    const S = proj.sim;
+    const s = sec('🦴 Simulador');
+    s.append(el('p', 'muted', 'Arraste uma mão, pé ou cabeça: o membro segue pelas juntas (IK). Arraste o tronco para mover o corpo todo (solte em movimento para jogar). Toque rápido numa área 🍑 = tapa.'));
+    const chk = (label, get, set) => { const l = el('label', 'chk'), i = el('input'); i.type = 'checkbox'; i.checked = get(); i.addEventListener('change', () => { set(i.checked); commit(); refresh(); }); l.append(i, label); return l; };
+    s.append(chk(' 🪂 Ragdoll (gravidade no corpo e nas juntas)', () => S.ragdoll, (v) => { S.ragdoll = v; }),
+      chk(' 📌 Preso no lugar (só os membros caem)', () => S.anchor, (v) => { S.anchor = v; }),
+      chk(' 🦴 Mostrar ossos', () => ED.bones !== false, (v) => { ED.bones = v; }));
+    s.append(slider('Gravidade', S.grav, 0, 3, 0.05, (v) => { S.grav = v; }), slider('Rigidez das juntas', S.stiff, 0, 1, 0.01, (v) => { S.stiff = v; }),
+      slider('Flexibilidade (°)', S.flex, 5, 180, 1, (v) => { S.flex = v; }), slider('Quique', S.bounce, 0, 0.95, 0.01, (v) => { S.bounce = v; }),
+      slider('Atrito', S.fric, 0, 1, 0.01, (v) => { S.fric = v; }), slider('Altura do chão', S.floor, 0.05, 1.5, 0.005, (v) => { S.floor = v; }));
+    s.append(chk(' 🛋️ Sofá / plataforma', () => S.sofa.on, (v) => { S.sofa.on = v; }));
+    if (S.sofa.on) s.append(slider('Sofá x', S.sofa.x, -1, 2, 0.01, (v) => { S.sofa.x = v; }), slider('Sofá altura', S.sofa.y, 0, 1.5, 0.005, (v) => { S.sofa.y = v; }), slider('Sofá largura', S.sofa.w, 0.02, 3, 0.01, (v) => { S.sofa.w = v; }));
+    const bt = el('div', 'btns');
+    bt.append(btn('↺ Resetar', () => P.simReset(), 'Volta tudo para a pose da animação'),
+      btn('💥 Empurrão', () => { const ch = selChar() || proj.chars[0]; if (!ch) return; P.push(ch.id, (Math.random() - 0.5) * 900, -700); P.playSound('thump'); }, 'Joga o personagem selecionado para cima'),
+      btn(P.playing ? '⏸ Animação' : '▶ Animação', () => { P.playing = !P.playing; refresh(); }, 'A animação continua por baixo da simulação'),
+      btn(P.rec ? '⏹ Parar gravação' : '⏺ Gravar simulação', toggleRec, 'O que acontecer vira uma animação editável', P.rec ? 'on' : ''));
+    s.append(bt); box.append(s);
+    // poses salvas
+    const ps = sec('📸 Poses');
+    ps.append(btn('📸 Salvar pose do personagem selecionado', () => {
+      const ch = selChar(); if (!ch) return toast('Selecione um personagem.');
+      if (proj.poses.length >= 40) return toast('Máximo de 40 poses.');
+      const n = prompt('Nome da pose:', 'Pose ' + (proj.poses.length + 1)); if (!n) return;
+      proj.poses.push(Object.assign({ id: M.newId('o'), name: n.replace(/[<>]/g, '').slice(0, 40), char: ch.id }, P.capturePose(ch.id))); commit(); refresh();
+    }, null, 'wide'));
+    for (const pz of proj.poses) {
+      const ch = charById(pz.char); if (!ch) continue;
+      const r = el('div', 'btns');
+      r.append(el('span', 'muted', pz.name + ' · ' + ch.name), btn('▶ Aplicar', () => P.applyPose(pz), 'Põe o personagem nesta pose'),
+        btn('◆ Virar chave', () => {
+          for (const q of ch.parts) if (pz.r[q.id] != null) setKey(ch.id + '/' + q.id, P.t, { r: pz.r[q.id] });
+          setKey(ch.id + '/_root', P.t, { x: pz.root[0], y: pz.root[1], r: pz.root[2] }); commit(); toast('Chaves gravadas em ' + P.t.toFixed(2) + 's de "' + curClip().name + '".'); refresh();
+        }, 'Grava a pose como chave no tempo atual'),
+        btn('🗑', () => { proj.poses = proj.poses.filter((x) => x !== pz); commit(); refresh(); }));
+      ps.append(r);
+    }
+    box.append(ps);
+    // encaixe
+    const at = sec('🔗 Encaixe (parceiro / brinquedo)');
+    at.append(el('p', 'muted', 'O personagem escolhido aponta a ponta para um ponto do corpo e faz vai-e-vem; no fundo, empurra o corpo e sacode a física.'));
+    at.append(btn('➕ Novo encaixe', () => {
+      if (proj.chars.length < 2) return toast('Precisa de 2 personagens (ex.: Cilindro ou 🧸 Brinquedo + alguém).');
+      if (S.attach.length >= 6) return;
+      const who = proj.chars[proj.chars.length - 1], tgt = proj.chars.find((c) => c !== who), q = tgt.parts.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+      const b = q.bumps.length > 1 ? [(q.bumps[0].cx + q.bumps[1].cx) / 2, Math.max(q.bumps[0].cy, q.bumps[1].cy) + Math.min(q.bumps[0].ry, q.bumps[1].ry) * 0.4] : [q.w / 2, q.h * 0.6];
+      S.attach.push({ who: who.id, to: tgt.id + '/' + q.id, lx: b[0], ly: b[1], ang: 90, depth: 0.3, speed: 1.5, force: 1, on: true, s: 'slap' });
+      commit(); refresh(); toast('Encaixe criado. Toque em 🎯 e depois no corpo para escolher o ponto.');
+    }, null, 'wide'));
+    S.attach.forEach((a, i) => {
+      const b = el('div', 'bump');
+      const who = el('select'); for (const c of proj.chars) who.append(new Option('quem: ' + c.name, c.id, false, c.id === a.who));
+      who.addEventListener('change', () => { if (a.to.startsWith(who.value + '/')) return toast('Escolha outro personagem.'); a.who = who.value; commit(); });
+      const on = el('label', 'chk'), oc = el('input'); oc.type = 'checkbox'; oc.checked = a.on; oc.addEventListener('change', () => { a.on = oc.checked; commit(); }); on.append(oc, ' ligado');
+      const ss = el('select'); sndOptions(ss, a.s, '— sem som —'); ss.addEventListener('change', () => { a.s = ss.value || null; commit(); });
+      const tc = charById(a.to.split('/')[0]), tp = tc && tc.parts.find((x) => x.id === a.to.split('/')[1]);
+      b.append(who, el('small', 'muted', 'ponto: ' + (tc ? tc.name + ' › ' + (tp ? tp.name : 'corpo') : '?')),
+        btn(ED.pickAttach === i ? '🎯 toque no corpo…' : '🎯 Escolher ponto', () => { ED.pickAttach = ED.pickAttach === i ? null : i; refresh(); }, 'Depois toque no lugar do corpo', ED.pickAttach === i ? 'on' : ''),
+        slider('Direção° (de onde vem)', a.ang, -180, 180, 1, (v) => { a.ang = v; }), slider('Profundidade', a.depth, 0, 1, 0.01, (v) => { a.depth = v; }),
+        slider('Velocidade (vezes/s)', a.speed, 0, 6, 0.05, (v) => { a.speed = v; }), slider('Força', a.force, 0, 5, 0.05, (v) => { a.force = v; }), on, ss,
+        btn('🗑 Apagar encaixe', () => { S.attach.splice(i, 1); commit(); refresh(); }));
+      at.append(b);
+    });
+    box.append(at);
+  }
+
+  function drawSimOverlay(c) {
+    const S = proj.sim;
+    const fy = P.toScreen(0, S.floor * proj.h)[1];
+    c.strokeStyle = 'rgba(122,255,176,0.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, fy); c.lineTo(P.W, fy); c.stroke();
+    c.fillStyle = 'rgba(122,255,176,0.08)'; c.fillRect(0, fy, P.W, P.H - fy);
+    if (S.sofa.on) { const [a, b] = P.toScreen(S.sofa.x * proj.w, S.sofa.y * proj.h), [a2] = P.toScreen((S.sofa.x + S.sofa.w) * proj.w, 0); c.fillStyle = 'rgba(255,122,208,0.25)'; c.fillRect(a, b, a2 - a, 10 * P.view.s); c.strokeStyle = '#ff7ad0'; c.strokeRect(a, b, a2 - a, 10 * P.view.s); }
+    if (ED.bones !== false && P.roots) for (const ch of proj.chars) for (const q of ch.parts) {
+      const m = P.partMatrix(ch.id + '/' + q.id); if (!m) continue;
+      const p = P.toScreen(...M.ap(m, q.x + q.px, q.y + q.py));
+      // osso: do pivô até o ponto mais longe da peça (a "ponta")
+      let far = [q.x + q.w / 2, q.y + q.h / 2], fd = -1;
+      for (const [u, v] of [[0, 0], [q.w, 0], [0, q.h], [q.w, q.h], [q.w / 2, 0], [q.w / 2, q.h], [0, q.h / 2], [q.w, q.h / 2]]) { const d = (q.x + u - q.x - q.px) ** 2 + (q.y + v - q.y - q.py) ** 2; if (d > fd) { fd = d; far = [q.x + u, q.y + v]; } }
+      const ends = [[q.x + q.px + (far[0] - q.x - q.px) * 0.8, q.y + q.py + (far[1] - q.y - q.py) * 0.8]];
+      for (const en of ends) {
+        const t = P.toScreen(...M.ap(m, en[0], en[1])), dx = t[0] - p[0], dy = t[1] - p[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * Math.min(6, L * 0.15), ny = dx / L * Math.min(6, L * 0.15);
+        c.fillStyle = q.id === ED.sel.part ? 'rgba(255,209,102,0.55)' : 'rgba(255,255,255,0.28)'; c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + dx * 0.2 + nx, p[1] + dy * 0.2 + ny); c.lineTo(t[0], t[1]); c.lineTo(p[0] + dx * 0.2 - nx, p[1] + dy * 0.2 - ny); c.closePath(); c.fill(); c.stroke();
+      }
+      c.fillStyle = q.parent ? '#ffd166' : '#ff7ad0'; c.beginPath(); c.arc(p[0], p[1], q.parent ? 3.5 : 5, 0, 7); c.fill();
+    }
+    S.attach.forEach((a, i) => { const T = P.attachTarget(a); if (!T) return; const p = P.toScreen(...T); c.strokeStyle = ED.pickAttach === i ? '#ffd166' : '#7ad0ff'; c.lineWidth = 2; c.beginPath(); c.arc(p[0], p[1], 8, 0, 7); c.moveTo(p[0] - 12, p[1]); c.lineTo(p[0] + 12, p[1]); c.moveTo(p[0], p[1] - 12); c.lineTo(p[0], p[1] + 12); c.stroke(); });
+    c.lineWidth = 1;
+  }
   /* ===================== teclado ===================== */
   window.addEventListener('keydown', (e) => {
     if (e.target.matches('input, select, textarea')) return;

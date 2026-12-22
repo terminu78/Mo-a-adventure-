@@ -730,9 +730,13 @@ window.MoaAnim = (() => {
   /* ===================== PROJETO ===================== */
   function newProject() {
     return { v: VER, name: 'Minha cena', w: 400, h: 600, pixel: true, bg: { color: '#2a1f4a', asset: null }, assets: {}, chars: [],
-      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], sounds: [], skills: [],
+      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], sounds: [], skills: [], sim: simDefaults(), poses: [],
       touch: { slap: null, pull: null, squeeze: null, sslap: 'slap', spull: null, ssqueeze: null },
       clips: [{ id: 'idle', name: 'Parado', dur: 2, loop: true, tracks: {}, ev: [] }] };
+  }
+  function simDefaults() {
+    return { ragdoll: false, anchor: true, grav: 1, stiff: 0.35, flex: 120, bounce: 0.25, fric: 0.6, floor: 0.97,
+      sofa: { on: false, x: 0.15, y: 0.78, w: 0.7 }, attach: [] };
   }
   function sanitize(src) {
     if (!src || typeof src !== 'object') throw new Error('Arquivo inválido.');
@@ -840,6 +844,22 @@ window.MoaAnim = (() => {
       skIds.add(k.id);
       p.skills.push({ id: k.id, name: str(k.name, 'Habilidade'), icon: str(k.icon, '✨', 4), clip: clipIds2.has(k.clip) ? k.clip : null,
         fx: fxOk(k.fx), s: sndOk(k.s), at: okAt(k.at), push: num(k.push, 0, 5, 1), cd: num(k.cd, 0, 60, 1) });
+    }
+    const S0 = src.sim && typeof src.sim === 'object' ? src.sim : {}, d0 = simDefaults(), so = S0.sofa && typeof S0.sofa === 'object' ? S0.sofa : {};
+    p.sim = { ragdoll: S0.ragdoll === true, anchor: S0.anchor !== false, grav: num(S0.grav, 0, 3, d0.grav), stiff: num(S0.stiff, 0, 1, d0.stiff),
+      flex: num(S0.flex, 5, 180, d0.flex), bounce: num(S0.bounce, 0, 0.95, d0.bounce), fric: num(S0.fric, 0, 1, d0.fric), floor: num(S0.floor, 0.05, 1.5, d0.floor),
+      sofa: { on: so.on === true, x: num(so.x, -1, 2, 0.15), y: num(so.y, 0, 1.5, 0.78), w: num(so.w, 0.02, 3, 0.7) }, attach: [] };
+    for (const a of (Array.isArray(S0.attach) ? S0.attach : []).slice(0, 6)) {
+      if (!a || !charIds.has(a.who)) continue;
+      const to = okAt(a.to); if (!to || to.split('/')[0] === a.who) continue;
+      p.sim.attach.push({ who: a.who, to, lx: num(a.lx, -1e4, 1e4, 0), ly: num(a.ly, -1e4, 1e4, 0), ang: num(a.ang, -180, 180, 90),
+        depth: num(a.depth, 0, 1, 0.3), speed: num(a.speed, 0, 6, 1.5), force: num(a.force, 0, 5, 1), on: a.on !== false, s: sndOk(a.s) });
+    }
+    for (const q of (Array.isArray(src.poses) ? src.poses : []).slice(0, 40)) {
+      if (!q || !okId(q.id) || !charIds.has(q.char) || !q.r || typeof q.r !== 'object') continue;
+      const r = {}; for (const k of Object.keys(q.r).slice(0, LIM.parts)) if (partsOf[q.char].has(k)) r[k] = num(q.r[k], -3600, 3600, 0);
+      const rt = Array.isArray(q.root) ? q.root : [];
+      p.poses.push({ id: q.id, name: str(q.name, 'Pose'), char: q.char, r, root: [num(rt[0], -1e4, 1e4, 0), num(rt[1], -1e4, 1e4, 0), num(rt[2], -3600, 3600, 0)] });
     }
     return p;
   }
@@ -989,6 +1009,7 @@ window.MoaAnim = (() => {
         for (const q of ch.parts) {
           const old = P.state && P.state[ch.id + '/' + q.id];
           const st = old || { M: [1, 0, 0, 1, 0, 0], a: 1, f: 0, sw: { x: 0, vx: 0 }, prev: null, bs: [] };
+          if (!st.sr) st.sr = { r: 0, v: 0, hold: false, pp: null, pv: null };
           while (st.bs.length < q.bumps.length) st.bs.push({ x: 0, y: 0, vx: 0, vy: 0, s: 0, vs: 0, ts: 0, tx: null, ty: 0, prev: null, pv: null });
           st.bs.length = q.bumps.length;
           const [gx, gy] = q.bumps.length || q.sway ? [Math.max(q.grid[0], 6), Math.max(q.grid[1], 6)] : q.grid;
@@ -1016,13 +1037,34 @@ window.MoaAnim = (() => {
       const roots = {};
       for (const ch of P.proj.chars) {
         sample(clip && clip.tracks[ch.id + '/_root'], P.t, tmp);
+        const sr = P.simOn ? simRoot(ch.id) : ZR; tmp.r += sr.r; tmp.x += sr.x; tmp.y += sr.y;
         P.rootCh[ch.id] = [tmp.r, tmp.x, tmp.y, tmp.sx, tmp.sy, tmp.a, tmp.f];
         roots[ch.id] = mul(charMatrix(ch), local(0, 0, (tmp.r * Math.PI) / 180, tmp.sx, tmp.sy, tmp.x, tmp.y));
         roots[ch.id].a = tmp.a;
       }
       P.roots = roots;
+      poseParts(clip, null);
+      if (P.simOn) attachPose(clip, roots);
+    }
+    function attachPose(clip, roots) {
+      for (const [i, a] of (P.proj.sim.attach || []).entries()) { // encaixe: o parceiro/brinquedo aponta para o ponto
+        if (!a.on) continue;
+        const ch = P.proj.chars.find((c) => c.id === a.who), T = attachTarget(a); if (!ch || !T) continue;
+        const L = attachLen(ch), st2 = AT[i] || (AT[i] = { ph: 0 }), A = (a.ang * Math.PI) / 180, ux = Math.cos(A), uy = Math.sin(A);
+        const far = L * 1.12, near = L * (1 - a.depth), dist = far - (far - near) * (0.5 - 0.5 * Math.cos(st2.ph));
+        const Sx = T[0] + ux * dist, Sy = T[1] + uy * dist, th = Math.atan2(-ux, uy), c = Math.cos(th), sn = Math.sin(th), fl = ch.flip ? -1 : 1;
+        roots[ch.id] = [c * ch.s * fl, sn * ch.s * fl, -sn * ch.s, c * ch.s, Sx, Sy]; roots[ch.id].a = 1;
+        const il = linInv(charMatrix(ch)), lp = ap(il, Sx - ch.x, Sy - ch.y);
+        P.rootCh[ch.id] = [((th * 180) / Math.PI - (ch.r || 0)) * fl, lp[0], lp[1], 1, 1, 1, 0];
+        poseParts(clip, ch.id);
+      }
+    }
+    function poseParts(clip, only) {
+      const roots = P.roots;
       for (const e of P.evalOrder) {
+        if (only && e.ch.id !== only) continue;
         const q = e.q; sample(clip && clip.tracks[e.ch.id + '/' + q.id], P.t, tmp);
+        if (P.simOn) tmp.r += e.st.sr.r;
         const L = local(q.x + q.px, q.y + q.py, (tmp.r * Math.PI) / 180, tmp.sx, tmp.sy, tmp.x, tmp.y);
         e.st.M = mul(e.parent ? e.parent.st.M : roots[e.ch.id], L);
         e.st.a = tmp.a * (e.parent ? e.parent.st.a : roots[e.ch.id].a);
@@ -1036,6 +1078,144 @@ window.MoaAnim = (() => {
           if (tmp.a > 0.5) { s.tx = tmp.x; s.ty = tmp.y; s.ts = tmp.r; } else { s.tx = null; s.ts = 0; }
         }
       }
+    }
+
+    /* ===================== SIMULADOR: esqueleto (IK), ragdoll, chão/sofá e encaixe ===================== */
+    const ZR = { x: 0, y: 0, r: 0 }, SR = {}, AT = [];
+    let G = null; // o que o dedo está segurando
+    const simRoot = (id) => SR[id] || (SR[id] = { x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, held: false });
+    const linInv = (m) => { const d = m[0] * m[3] - m[1] * m[2] || 1e-9; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, 0, 0]; };
+    const lin = (m, x, y) => [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
+    const sgn = (m) => (m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1);
+    const pivotW = (e) => ap(e.st.M, e.q.x + e.q.px, e.q.y + e.q.py);
+    const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+    function attachTarget(a) { const [ci, pi] = a.to.split('/'); if (pi === '_root') return P.roots[ci] ? ap(P.roots[ci], a.lx, a.ly) : null; const e = byKey(a.to); return e ? ap(e.st.M, e.q.x + a.lx, e.q.y + a.ly) : null; }
+    function attachLen(ch) { let y0 = 0; for (const q of ch.parts) y0 = Math.min(y0, q.y); return Math.max(10, -y0 * ch.s); }
+    function simReset() { for (const e of parts) Object.assign(e.st.sr, { r: 0, v: 0, hold: false, pp: null, pv: null }); for (const k in SR) delete SR[k]; AT.length = 0; G = null; }
+    function simStep(dt) {
+      const S = P.proj.sim, g = S.ragdoll ? 1400 * S.grav : 0, K = 2 + 420 * S.stiff * S.stiff, D = 2 + 22 * S.stiff, flex = S.flex;
+      // juntas: cada peça com pai é um pêndulo no seu pivô, puxado de volta para a pose da animação
+      for (const e of parts) {
+        if (!e.parent) continue;
+        const sr = e.st.sr, pv = pivotW(e);
+        if (!sr.pp) { sr.pp = pv; sr.pv = [0, 0]; }
+        const vx = (pv[0] - sr.pp[0]) / dt, vy = (pv[1] - sr.pp[1]) / dt;
+        const ax = clamp((vx - sr.pv[0]) / dt, -20000, 20000), ay = clamp((vy - sr.pv[1]) / dt, -20000, 20000);
+        sr.pp = pv; sr.pv = [vx, vy];
+        if (sr.hold) { sr.v = 0; continue; }
+        const q = e.q, c = ap(e.st.M, q.x + q.w / 2, q.y + q.h / 2), rx = c[0] - pv[0], ry = c[1] - pv[1];
+        const sc = Math.hypot(e.st.M[0], e.st.M[1]) || 1, k2 = ((q.w * q.w + q.h * q.h) / 12) * sc * sc, d2 = rx * rx + ry * ry + k2 + 1;
+        const acc = (S.ragdoll ? sgn(e.parent.st.M) * ((rx * (g - ay) + ry * ax) / d2) * 57.3 * 0.6 : 0) - K * sr.r - D * sr.v;
+        sr.v = clamp(sr.v + acc * dt, -2000, 2000); sr.r += sr.v * dt;
+        if (sr.r > flex) { sr.r = flex; sr.v *= -0.2; } else if (sr.r < -flex) { sr.r = -flex; sr.v *= -0.2; }
+      }
+      // corpo inteiro: gravidade, chão/sofá, tombar; ou volta para o lugar
+      for (const ch of P.proj.chars) {
+        if ((S.attach || []).some((a) => a.on && a.who === ch.id)) continue;
+        const R = simRoot(ch.id), cm = charMatrix(ch), il = linInv(cm);
+        if (R.held) continue;
+        if (!S.ragdoll || S.anchor) {
+          const kk = S.ragdoll ? 60 : 30;
+          R.vx += (-kk * R.x - 9 * R.vx) * dt; R.vy += (-kk * R.y - 9 * R.vy) * dt; R.vr += (-kk * R.r - 9 * R.vr) * dt;
+        } else {
+          const gl = lin(il, 0, g); R.vx += gl[0] * dt; R.vy += gl[1] * dt; R.vr *= 1 - 0.6 * dt;
+        }
+        R.x += R.vx * dt; R.y += R.vy * dt; R.r += R.vr * dt;
+        if (!S.ragdoll || S.anchor) continue;
+        // contato com o chão e o sofá (cantos das peças)
+        const fy = S.floor * P.proj.h, so = S.sofa, sx0 = so.x * P.proj.w, sx1 = sx0 + so.w * P.proj.w, sy = so.y * P.proj.h;
+        let pen = 0, cx0 = 1e9, cx1 = -1e9, mx = 0, my = 0, mw = 0, wl = 0, wr = 0;
+        for (const e of parts) {
+          if (e.ch !== ch || !e.q.vis) continue; const q = e.q;
+          for (const [u, v] of [[0, 0], [q.w, 0], [0, q.h], [q.w, q.h], [q.w / 2, q.h]]) {
+            const [x, y] = ap(e.st.M, q.x + u, q.y + v);
+            let pp = y - fy;
+            if (so.on && x > sx0 && x < sx1 && y > sy && y < sy + 50) pp = Math.max(pp, y - sy);
+            if (pp > -1) { cx0 = Math.min(cx0, x); cx1 = Math.max(cx1, x); }
+            if (pp > pen) pen = pp;
+            if (x < 0) wl = Math.max(wl, -x); if (x > P.proj.w) wr = Math.max(wr, x - P.proj.w);
+          }
+          const c = ap(e.st.M, q.x + q.w / 2, q.y + q.h / 2), w = q.w * q.h; mx += c[0] * w; my += c[1] * w; mw += w;
+        }
+        if (wl || wr) { // paredes nas bordas da cena: não sai da tela
+          const dx = wl - wr, c2 = lin(il, dx, 0); R.x += c2[0]; R.y += c2[1];
+          let [svx, svy] = lin(cm, R.vx, R.vy); if (svx * dx < 0) svx = -svx * S.bounce; [R.vx, R.vy] = lin(il, svx, svy); R.vr *= 0.7;
+        }
+        if (pen > 0) {
+          const corr = lin(il, 0, -pen); R.x += corr[0]; R.y += corr[1];
+          let [svx, svy] = lin(cm, R.vx, R.vy); if (svy > 0) svy = -svy * S.bounce; svx *= Math.max(0, 1 - S.fric * 10 * dt);
+          [R.vx, R.vy] = lin(il, svx, svy);
+          // tomba se o centro de massa sai da base de apoio; atrito no giro
+          const comx = mx / (mw || 1), comy = my / (mw || 1), mid = (cx0 + cx1) / 2, hgt = Math.max(30, fy - comy);
+          const out = comx < cx0 ? comx - cx0 : comx > cx1 ? comx - cx1 : (comx - mid) * 0.15;
+          R.vr += sgn(cm) * (57.3 * g * out) / (hgt * hgt) * dt * 0.8; R.vr *= Math.max(0, 1 - S.fric * 4 * dt);
+          R.vr += -R.r * S.stiff * 6 * dt; // a rigidez tenta deixar o corpo em pé
+        }
+      }
+      // encaixe: vai-e-vem; no fundo empurra o corpo e sacode a física
+      for (const [i, a] of (S.attach || []).entries()) {
+        if (!a.on) continue; const st2 = AT[i] || (AT[i] = { ph: 0 }), ph0 = st2.ph;
+        st2.ph += dt * a.speed * 2 * Math.PI;
+        if (Math.floor((ph0 - Math.PI) / (2 * Math.PI)) !== Math.floor((st2.ph - Math.PI) / (2 * Math.PI))) {
+          const ci = a.to.split('/')[0], ch = P.proj.chars.find((c) => c.id === ci); if (!ch) continue;
+          const A = (a.ang * Math.PI) / 180, ux = -Math.cos(A), uy = -Math.sin(A), f = a.force * ((P.proj.phys && P.proj.phys.force) ?? 1);
+          const R = simRoot(ci), dv = lin(linInv(charMatrix(ch)), ux * 220 * f, uy * 220 * f); R.vx += dv[0]; R.vy += dv[1];
+          for (const e of parts) if (e.ch === ch) { e.st.bs.forEach((b) => { b.vx += ux * 140 * f; b.vy += uy * 140 * f + 60 * f; b.vs += 2.5 * f; }); if (e.parent) e.st.sr.v += (Math.random() - 0.5) * 60 * f; }
+          if (a.s) P.onSound(a.s);
+        }
+      }
+      if (G && G.e) ik();
+    }
+    // segurar: membro (IK em cadeia até o tronco) ou o corpo inteiro
+    function grab(h, sx, sy) {
+      if (!h) return false;
+      if (h.e.parent) {
+        const chain = []; let c = h.e; while (c && c.parent && chain.length < 4) { chain.push(c); c = c.parent; }
+        G = { e: h.e, pt: [h.part.x + h.lx, h.part.y + h.ly], tx: sx, ty: sy, chain };
+        chain.forEach((j) => { j.st.sr.hold = true; });
+      } else {
+        const R = simRoot(h.char.id), o = ap(P.roots[h.char.id], 0, 0);
+        R.held = true; G = { root: h.char.id, off: [sx - o[0], sy - o[1]], last: [sx, sy, performance.now()], vel: [0, 0] };
+      }
+      return true;
+    }
+    function drag(sx, sy) {
+      if (!G) return;
+      if (G.e) { G.tx = sx; G.ty = sy; return; }
+      const ch = P.proj.chars.find((c) => c.id === G.root); if (!ch) return;
+      const R = simRoot(G.root), o = ap(P.roots[G.root], 0, 0), dx = sx - G.off[0] - o[0], dy = sy - G.off[1] - o[1], d = lin(linInv(charMatrix(ch)), dx, dy);
+      R.x += d[0]; R.y += d[1];
+      const now = performance.now(), dt = Math.max(0.008, (now - G.last[2]) / 1000);
+      G.vel = [(sx - G.last[0]) / dt, (sy - G.last[1]) / dt]; G.last = [sx, sy, now];
+    }
+    function ungrab() {
+      if (!G) return;
+      if (G.e) G.chain.forEach((j) => { j.st.sr.hold = false; j.st.sr.v = 0; });
+      else { const R = simRoot(G.root), ch = P.proj.chars.find((c) => c.id === G.root); R.held = false; if (ch) { const v = lin(linInv(charMatrix(ch)), G.vel[0], G.vel[1]); R.vx = clamp(v[0], -3000, 3000); R.vy = clamp(v[1], -3000, 3000); } }
+      G = null;
+    }
+    function ik() { // CCD: gira cada junta para levar o ponto segurado até o dedo
+      const flex = P.proj.sim.flex;
+      for (let it = 0; it < 4; it++) {
+        for (const j of G.chain) {
+          const E = ap(G.e.st.M, G.pt[0], G.pt[1]), Pj = pivotW(j);
+          const d = wrap(Math.atan2(G.ty - Pj[1], G.tx - Pj[0]) - Math.atan2(E[1] - Pj[1], E[0] - Pj[0]));
+          j.st.sr.r = clamp(j.st.sr.r + sgn(j.parent.st.M) * d * 57.3 * 0.7, -flex, flex);
+          pose();
+        }
+      }
+    }
+    function push(chId, sx, sy) { // empurrão no corpo (coordenadas do palco)
+      const ch = P.proj.chars.find((c) => c.id === chId); if (!ch) return;
+      const R = simRoot(chId), v = lin(linInv(charMatrix(ch)), sx, sy); R.vx += v[0]; R.vy += v[1]; R.vr += (Math.random() - 0.5) * 200;
+      for (const e of parts) if (e.ch === ch) { if (e.parent) e.st.sr.v += (Math.random() - 0.5) * 400; e.st.bs.forEach((b) => { b.vy += 200; b.vs += 3; }); }
+    }
+    function capturePose(chId) {
+      const r = {}; for (const e of parts) if (e.ch.id === chId && e.st.ch) r[e.q.id] = Math.round(e.st.ch[0] * 10) / 10;
+      const rc = P.rootCh[chId] || [0, 0, 0]; return { r, root: [rc[1], rc[2], rc[0]] };
+    }
+    function applyPose(pz) { // a pose salva vira o deslocamento do simulador
+      for (const e of parts) if (e.ch.id === pz.char && pz.r[e.q.id] != null) { const anim = e.st.ch ? e.st.ch[0] - (P.simOn ? e.st.sr.r : 0) : 0; e.st.sr.r = pz.r[e.q.id] - anim; e.st.sr.v = 0; }
     }
     /* ---- física: glúteos/peito (molas) e balanço (cabelo) ---- */
     function physics(dt0) {
@@ -1143,7 +1323,7 @@ window.MoaAnim = (() => {
         }
       }
       acc += Math.min(dt, 0.1); let n = 0;
-      while (acc >= STEP && n++ < 10) { pose(); physics(STEP); acc -= STEP; }
+      while (acc >= STEP && n++ < 10) { pose(); if (P.simOn && P.proj.sim) simStep(STEP); physics(STEP); acc -= STEP; }
       if (n === 0) pose();
       stepFx(dt);
       if (P.rec) recFrame(dt);
@@ -1337,13 +1517,14 @@ window.MoaAnim = (() => {
       return [c * sx, sn * sx, -sn * sy, c * sy, ch.x, ch.y];
     }
 
-    Object.assign(P, { playSound, emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
+    Object.assign(P, { simOn: false, simStep, simReset, grab, drag, ungrab, capturePose, applyPose, attachTarget, push, playSound, emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
       load, rebuild, update, render, resize, fit, zoomAt, toStage, toScreen, hit, slap, pull, squeeze, release,
       resetPhysics, partMatrix, charMatrix, pose, gl, canvas });
+    Object.defineProperty(P, 'holding', { get: () => !!G });
     return P;
   }
 
-  return { ac, AUD_RE, VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
+  return { simDefaults, ac, AUD_RE, VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
 })();
 </script>
 <script>/* 🎬 Minhas cenas: toca no jogo as cenas feitas no Animador (arquivo .moa).
@@ -1439,6 +1620,17 @@ window.MoaScenes = function MoaScenes(api) {
     const ph = proj.phys;
     ctl.append(mk('⏩', 0.25, 3, 0.05, 1, (v) => { P.speed = v; }), mk('🍑', 0, 1, 0.01, ph.firm == null ? 0.35 : ph.firm, (v) => { P.firm = v; }),
       mk('💥', 0, 5, 0.05, ph.force, (v) => { ph.force = v; }));
+    // 🦴 simulador: arrastar membros/corpo, ragdoll, encaixe
+    const sim = el('button', null, '🦴 Simular'), rag = el('button', null, '🪂 Ragdoll'), kick = el('button', null, '💥'), rst = el('button', null, '↺');
+    rag.hidden = kick.hidden = rst.hidden = true; kick.setAttribute('aria-label', 'Empurrão'); rst.setAttribute('aria-label', 'Resetar');
+    const syncSim = () => { sim.classList.toggle('on', P.simOn); rag.classList.toggle('on', proj.sim.ragdoll); rag.hidden = kick.hidden = rst.hidden = !P.simOn; };
+    sim.addEventListener('click', () => { P.simOn = !P.simOn; P.simReset(); syncSim(); if (P.simOn) api.toast('Arraste braços, pernas e o corpo. Toque rápido = tapa.'); });
+    rag.addEventListener('click', () => { proj.sim.ragdoll = !proj.sim.ragdoll; if (proj.sim.ragdoll) proj.sim.anchor = false; syncSim(); });
+    kick.addEventListener('click', () => { for (const c of proj.chars) P.push(c.id, (Math.random() - 0.5) * 900, -700); P.playSound('thump'); });
+    rst.addEventListener('click', () => P.simReset());
+    if (proj.sim.attach.length) { P.simOn = true; } // cena com encaixe já começa simulando
+    syncSim();
+    ctl.append(sim, rag, kick, rst);
     const back = el('button', null, '↩ Lista'); back.addEventListener('click', showList); ctl.append(back);
     if (!acts.isConnected) bar.append(acts);
     bar.append(ctl);
@@ -1448,17 +1640,23 @@ window.MoaScenes = function MoaScenes(api) {
     cv.style.touchAction = 'none';
     cv.addEventListener('pointerdown', (e) => {
       const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, h = P.hit(x, y);
-      if (!h || h.b < 0) return;
+      if (!h || (h.b < 0 && !P.simOn)) return;
       cv.setPointerCapture(e.pointerId);
       d = { h, x, y, t0: performance.now(), moved: false, sq: false };
-      d.lp = setTimeout(() => { if (d && !d.moved) { P.squeeze(h, 0.35); d.sq = true; } }, 350);
+      if (h.b >= 0) d.lp = setTimeout(() => { if (d && !d.moved) { P.squeeze(h, 0.35); d.sq = true; } }, 350);
     });
     cv.addEventListener('pointermove', (e) => {
       if (!d) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      if (Math.hypot(x - d.x, y - d.y) > 6) d.moved = true;
-      if (d.moved) P.pull(d.h, (x - d.x) / P.view.s / d.h.char.s, (y - d.y) / P.view.s / d.h.char.s);
+      if (!d.moved && Math.hypot(x - d.x, y - d.y) > 6) { d.moved = true; if (P.simOn) { d.sim = true; P.grab(d.h, ...P.toStage(d.x, d.y)); } }
+      if (d.sim) P.drag(...P.toStage(x, y));
+      else if (d.moved) P.pull(d.h, (x - d.x) / P.view.s / d.h.char.s, (y - d.y) / P.view.s / d.h.char.s);
     });
-    const up = () => { if (!d) return; clearTimeout(d.lp); if (!d.moved && !d.sq && performance.now() - d.t0 < 350) P.slap(d.h); P.release(d.h); d = null; };
+    const up = () => {
+      if (!d) return; clearTimeout(d.lp);
+      if (d.sim) P.ungrab();
+      else { if (!d.moved && !d.sq && performance.now() - d.t0 < 350) P.slap(d.h); P.release(d.h); }
+      d = null;
+    };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   }
   function loop(now) {

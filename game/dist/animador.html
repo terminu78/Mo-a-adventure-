@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; style-src 'sha256-r9jCWEFjkaUJfPz2krU4eniNK4Mp9c4+YQucB9pmMCA='; script-src 'sha256-Cvxm2e+fgMx7sWlmD1CCe5K4ifkP5iZRrhUSD0D+0mY=' 'sha256-rw1Ydqpr5R1fIWyBjdvjQhxCLYtHN3rwRcJrDNTSnzM=' 'sha256-WXklHprGMahDKRPtHQmROrCkrWD/4vjAa+hZDr/OcWs=' 'sha256-vdYWZnVUlC3EXr0HBFrZtX6FVK1CvYoFwjGibHpENs0='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; style-src 'sha256-r9jCWEFjkaUJfPz2krU4eniNK4Mp9c4+YQucB9pmMCA='; script-src 'sha256-oqqYd0BuCwdgLy349b44n3FqSTMz15LeTKNfboSC75g=' 'sha256-rw1Ydqpr5R1fIWyBjdvjQhxCLYtHN3rwRcJrDNTSnzM=' 'sha256-WXklHprGMahDKRPtHQmROrCkrWD/4vjAa+hZDr/OcWs=' 'sha256-OgNGJoDl8FGqwWNoXkj94EP6uAcyMTGcXGoQHT7dxrU='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Moa Animador</title>
 <style>* { box-sizing: border-box; }
@@ -140,6 +140,7 @@ body.drop::after { content: "Solte aqui: PNG/JPG para animar, sons ou .moa"; pos
     <button data-mode="anim" title="Animar: poses-chave na linha do tempo">🎞️ Animar</button>
     <button data-mode="phys" title="Física: glúteos, peito, cabelo">🍑 Física</button>
     <button data-mode="fx" title="Efeitos (partículas), efeitos de toque e habilidades">✨ Efeitos</button>
+    <button data-mode="sim" title="Simulador: esqueleto com IK, ragdoll, chão, encaixe e poses">🦴 Simular</button>
     <button data-mode="test" title="Testar e gravar a jogada">▶ Testar</button>
   </nav>
   <button id="bHelp" title="Como usar">❓ Ajuda</button>
@@ -247,9 +248,13 @@ window.MoaAnim = (() => {
   /* ===================== PROJETO ===================== */
   function newProject() {
     return { v: VER, name: 'Minha cena', w: 400, h: 600, pixel: true, bg: { color: '#2a1f4a', asset: null }, assets: {}, chars: [],
-      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], sounds: [], skills: [],
+      phys: { firm: null, soft: 1, force: 1, speed: 1 }, fx: [], sounds: [], skills: [], sim: simDefaults(), poses: [],
       touch: { slap: null, pull: null, squeeze: null, sslap: 'slap', spull: null, ssqueeze: null },
       clips: [{ id: 'idle', name: 'Parado', dur: 2, loop: true, tracks: {}, ev: [] }] };
+  }
+  function simDefaults() {
+    return { ragdoll: false, anchor: true, grav: 1, stiff: 0.35, flex: 120, bounce: 0.25, fric: 0.6, floor: 0.97,
+      sofa: { on: false, x: 0.15, y: 0.78, w: 0.7 }, attach: [] };
   }
   function sanitize(src) {
     if (!src || typeof src !== 'object') throw new Error('Arquivo inválido.');
@@ -357,6 +362,22 @@ window.MoaAnim = (() => {
       skIds.add(k.id);
       p.skills.push({ id: k.id, name: str(k.name, 'Habilidade'), icon: str(k.icon, '✨', 4), clip: clipIds2.has(k.clip) ? k.clip : null,
         fx: fxOk(k.fx), s: sndOk(k.s), at: okAt(k.at), push: num(k.push, 0, 5, 1), cd: num(k.cd, 0, 60, 1) });
+    }
+    const S0 = src.sim && typeof src.sim === 'object' ? src.sim : {}, d0 = simDefaults(), so = S0.sofa && typeof S0.sofa === 'object' ? S0.sofa : {};
+    p.sim = { ragdoll: S0.ragdoll === true, anchor: S0.anchor !== false, grav: num(S0.grav, 0, 3, d0.grav), stiff: num(S0.stiff, 0, 1, d0.stiff),
+      flex: num(S0.flex, 5, 180, d0.flex), bounce: num(S0.bounce, 0, 0.95, d0.bounce), fric: num(S0.fric, 0, 1, d0.fric), floor: num(S0.floor, 0.05, 1.5, d0.floor),
+      sofa: { on: so.on === true, x: num(so.x, -1, 2, 0.15), y: num(so.y, 0, 1.5, 0.78), w: num(so.w, 0.02, 3, 0.7) }, attach: [] };
+    for (const a of (Array.isArray(S0.attach) ? S0.attach : []).slice(0, 6)) {
+      if (!a || !charIds.has(a.who)) continue;
+      const to = okAt(a.to); if (!to || to.split('/')[0] === a.who) continue;
+      p.sim.attach.push({ who: a.who, to, lx: num(a.lx, -1e4, 1e4, 0), ly: num(a.ly, -1e4, 1e4, 0), ang: num(a.ang, -180, 180, 90),
+        depth: num(a.depth, 0, 1, 0.3), speed: num(a.speed, 0, 6, 1.5), force: num(a.force, 0, 5, 1), on: a.on !== false, s: sndOk(a.s) });
+    }
+    for (const q of (Array.isArray(src.poses) ? src.poses : []).slice(0, 40)) {
+      if (!q || !okId(q.id) || !charIds.has(q.char) || !q.r || typeof q.r !== 'object') continue;
+      const r = {}; for (const k of Object.keys(q.r).slice(0, LIM.parts)) if (partsOf[q.char].has(k)) r[k] = num(q.r[k], -3600, 3600, 0);
+      const rt = Array.isArray(q.root) ? q.root : [];
+      p.poses.push({ id: q.id, name: str(q.name, 'Pose'), char: q.char, r, root: [num(rt[0], -1e4, 1e4, 0), num(rt[1], -1e4, 1e4, 0), num(rt[2], -3600, 3600, 0)] });
     }
     return p;
   }
@@ -506,6 +527,7 @@ window.MoaAnim = (() => {
         for (const q of ch.parts) {
           const old = P.state && P.state[ch.id + '/' + q.id];
           const st = old || { M: [1, 0, 0, 1, 0, 0], a: 1, f: 0, sw: { x: 0, vx: 0 }, prev: null, bs: [] };
+          if (!st.sr) st.sr = { r: 0, v: 0, hold: false, pp: null, pv: null };
           while (st.bs.length < q.bumps.length) st.bs.push({ x: 0, y: 0, vx: 0, vy: 0, s: 0, vs: 0, ts: 0, tx: null, ty: 0, prev: null, pv: null });
           st.bs.length = q.bumps.length;
           const [gx, gy] = q.bumps.length || q.sway ? [Math.max(q.grid[0], 6), Math.max(q.grid[1], 6)] : q.grid;
@@ -533,13 +555,34 @@ window.MoaAnim = (() => {
       const roots = {};
       for (const ch of P.proj.chars) {
         sample(clip && clip.tracks[ch.id + '/_root'], P.t, tmp);
+        const sr = P.simOn ? simRoot(ch.id) : ZR; tmp.r += sr.r; tmp.x += sr.x; tmp.y += sr.y;
         P.rootCh[ch.id] = [tmp.r, tmp.x, tmp.y, tmp.sx, tmp.sy, tmp.a, tmp.f];
         roots[ch.id] = mul(charMatrix(ch), local(0, 0, (tmp.r * Math.PI) / 180, tmp.sx, tmp.sy, tmp.x, tmp.y));
         roots[ch.id].a = tmp.a;
       }
       P.roots = roots;
+      poseParts(clip, null);
+      if (P.simOn) attachPose(clip, roots);
+    }
+    function attachPose(clip, roots) {
+      for (const [i, a] of (P.proj.sim.attach || []).entries()) { // encaixe: o parceiro/brinquedo aponta para o ponto
+        if (!a.on) continue;
+        const ch = P.proj.chars.find((c) => c.id === a.who), T = attachTarget(a); if (!ch || !T) continue;
+        const L = attachLen(ch), st2 = AT[i] || (AT[i] = { ph: 0 }), A = (a.ang * Math.PI) / 180, ux = Math.cos(A), uy = Math.sin(A);
+        const far = L * 1.12, near = L * (1 - a.depth), dist = far - (far - near) * (0.5 - 0.5 * Math.cos(st2.ph));
+        const Sx = T[0] + ux * dist, Sy = T[1] + uy * dist, th = Math.atan2(-ux, uy), c = Math.cos(th), sn = Math.sin(th), fl = ch.flip ? -1 : 1;
+        roots[ch.id] = [c * ch.s * fl, sn * ch.s * fl, -sn * ch.s, c * ch.s, Sx, Sy]; roots[ch.id].a = 1;
+        const il = linInv(charMatrix(ch)), lp = ap(il, Sx - ch.x, Sy - ch.y);
+        P.rootCh[ch.id] = [((th * 180) / Math.PI - (ch.r || 0)) * fl, lp[0], lp[1], 1, 1, 1, 0];
+        poseParts(clip, ch.id);
+      }
+    }
+    function poseParts(clip, only) {
+      const roots = P.roots;
       for (const e of P.evalOrder) {
+        if (only && e.ch.id !== only) continue;
         const q = e.q; sample(clip && clip.tracks[e.ch.id + '/' + q.id], P.t, tmp);
+        if (P.simOn) tmp.r += e.st.sr.r;
         const L = local(q.x + q.px, q.y + q.py, (tmp.r * Math.PI) / 180, tmp.sx, tmp.sy, tmp.x, tmp.y);
         e.st.M = mul(e.parent ? e.parent.st.M : roots[e.ch.id], L);
         e.st.a = tmp.a * (e.parent ? e.parent.st.a : roots[e.ch.id].a);
@@ -553,6 +596,144 @@ window.MoaAnim = (() => {
           if (tmp.a > 0.5) { s.tx = tmp.x; s.ty = tmp.y; s.ts = tmp.r; } else { s.tx = null; s.ts = 0; }
         }
       }
+    }
+
+    /* ===================== SIMULADOR: esqueleto (IK), ragdoll, chão/sofá e encaixe ===================== */
+    const ZR = { x: 0, y: 0, r: 0 }, SR = {}, AT = [];
+    let G = null; // o que o dedo está segurando
+    const simRoot = (id) => SR[id] || (SR[id] = { x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, held: false });
+    const linInv = (m) => { const d = m[0] * m[3] - m[1] * m[2] || 1e-9; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, 0, 0]; };
+    const lin = (m, x, y) => [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
+    const sgn = (m) => (m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1);
+    const pivotW = (e) => ap(e.st.M, e.q.x + e.q.px, e.q.y + e.q.py);
+    const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+    function attachTarget(a) { const [ci, pi] = a.to.split('/'); if (pi === '_root') return P.roots[ci] ? ap(P.roots[ci], a.lx, a.ly) : null; const e = byKey(a.to); return e ? ap(e.st.M, e.q.x + a.lx, e.q.y + a.ly) : null; }
+    function attachLen(ch) { let y0 = 0; for (const q of ch.parts) y0 = Math.min(y0, q.y); return Math.max(10, -y0 * ch.s); }
+    function simReset() { for (const e of parts) Object.assign(e.st.sr, { r: 0, v: 0, hold: false, pp: null, pv: null }); for (const k in SR) delete SR[k]; AT.length = 0; G = null; }
+    function simStep(dt) {
+      const S = P.proj.sim, g = S.ragdoll ? 1400 * S.grav : 0, K = 2 + 420 * S.stiff * S.stiff, D = 2 + 22 * S.stiff, flex = S.flex;
+      // juntas: cada peça com pai é um pêndulo no seu pivô, puxado de volta para a pose da animação
+      for (const e of parts) {
+        if (!e.parent) continue;
+        const sr = e.st.sr, pv = pivotW(e);
+        if (!sr.pp) { sr.pp = pv; sr.pv = [0, 0]; }
+        const vx = (pv[0] - sr.pp[0]) / dt, vy = (pv[1] - sr.pp[1]) / dt;
+        const ax = clamp((vx - sr.pv[0]) / dt, -20000, 20000), ay = clamp((vy - sr.pv[1]) / dt, -20000, 20000);
+        sr.pp = pv; sr.pv = [vx, vy];
+        if (sr.hold) { sr.v = 0; continue; }
+        const q = e.q, c = ap(e.st.M, q.x + q.w / 2, q.y + q.h / 2), rx = c[0] - pv[0], ry = c[1] - pv[1];
+        const sc = Math.hypot(e.st.M[0], e.st.M[1]) || 1, k2 = ((q.w * q.w + q.h * q.h) / 12) * sc * sc, d2 = rx * rx + ry * ry + k2 + 1;
+        const acc = (S.ragdoll ? sgn(e.parent.st.M) * ((rx * (g - ay) + ry * ax) / d2) * 57.3 * 0.6 : 0) - K * sr.r - D * sr.v;
+        sr.v = clamp(sr.v + acc * dt, -2000, 2000); sr.r += sr.v * dt;
+        if (sr.r > flex) { sr.r = flex; sr.v *= -0.2; } else if (sr.r < -flex) { sr.r = -flex; sr.v *= -0.2; }
+      }
+      // corpo inteiro: gravidade, chão/sofá, tombar; ou volta para o lugar
+      for (const ch of P.proj.chars) {
+        if ((S.attach || []).some((a) => a.on && a.who === ch.id)) continue;
+        const R = simRoot(ch.id), cm = charMatrix(ch), il = linInv(cm);
+        if (R.held) continue;
+        if (!S.ragdoll || S.anchor) {
+          const kk = S.ragdoll ? 60 : 30;
+          R.vx += (-kk * R.x - 9 * R.vx) * dt; R.vy += (-kk * R.y - 9 * R.vy) * dt; R.vr += (-kk * R.r - 9 * R.vr) * dt;
+        } else {
+          const gl = lin(il, 0, g); R.vx += gl[0] * dt; R.vy += gl[1] * dt; R.vr *= 1 - 0.6 * dt;
+        }
+        R.x += R.vx * dt; R.y += R.vy * dt; R.r += R.vr * dt;
+        if (!S.ragdoll || S.anchor) continue;
+        // contato com o chão e o sofá (cantos das peças)
+        const fy = S.floor * P.proj.h, so = S.sofa, sx0 = so.x * P.proj.w, sx1 = sx0 + so.w * P.proj.w, sy = so.y * P.proj.h;
+        let pen = 0, cx0 = 1e9, cx1 = -1e9, mx = 0, my = 0, mw = 0, wl = 0, wr = 0;
+        for (const e of parts) {
+          if (e.ch !== ch || !e.q.vis) continue; const q = e.q;
+          for (const [u, v] of [[0, 0], [q.w, 0], [0, q.h], [q.w, q.h], [q.w / 2, q.h]]) {
+            const [x, y] = ap(e.st.M, q.x + u, q.y + v);
+            let pp = y - fy;
+            if (so.on && x > sx0 && x < sx1 && y > sy && y < sy + 50) pp = Math.max(pp, y - sy);
+            if (pp > -1) { cx0 = Math.min(cx0, x); cx1 = Math.max(cx1, x); }
+            if (pp > pen) pen = pp;
+            if (x < 0) wl = Math.max(wl, -x); if (x > P.proj.w) wr = Math.max(wr, x - P.proj.w);
+          }
+          const c = ap(e.st.M, q.x + q.w / 2, q.y + q.h / 2), w = q.w * q.h; mx += c[0] * w; my += c[1] * w; mw += w;
+        }
+        if (wl || wr) { // paredes nas bordas da cena: não sai da tela
+          const dx = wl - wr, c2 = lin(il, dx, 0); R.x += c2[0]; R.y += c2[1];
+          let [svx, svy] = lin(cm, R.vx, R.vy); if (svx * dx < 0) svx = -svx * S.bounce; [R.vx, R.vy] = lin(il, svx, svy); R.vr *= 0.7;
+        }
+        if (pen > 0) {
+          const corr = lin(il, 0, -pen); R.x += corr[0]; R.y += corr[1];
+          let [svx, svy] = lin(cm, R.vx, R.vy); if (svy > 0) svy = -svy * S.bounce; svx *= Math.max(0, 1 - S.fric * 10 * dt);
+          [R.vx, R.vy] = lin(il, svx, svy);
+          // tomba se o centro de massa sai da base de apoio; atrito no giro
+          const comx = mx / (mw || 1), comy = my / (mw || 1), mid = (cx0 + cx1) / 2, hgt = Math.max(30, fy - comy);
+          const out = comx < cx0 ? comx - cx0 : comx > cx1 ? comx - cx1 : (comx - mid) * 0.15;
+          R.vr += sgn(cm) * (57.3 * g * out) / (hgt * hgt) * dt * 0.8; R.vr *= Math.max(0, 1 - S.fric * 4 * dt);
+          R.vr += -R.r * S.stiff * 6 * dt; // a rigidez tenta deixar o corpo em pé
+        }
+      }
+      // encaixe: vai-e-vem; no fundo empurra o corpo e sacode a física
+      for (const [i, a] of (S.attach || []).entries()) {
+        if (!a.on) continue; const st2 = AT[i] || (AT[i] = { ph: 0 }), ph0 = st2.ph;
+        st2.ph += dt * a.speed * 2 * Math.PI;
+        if (Math.floor((ph0 - Math.PI) / (2 * Math.PI)) !== Math.floor((st2.ph - Math.PI) / (2 * Math.PI))) {
+          const ci = a.to.split('/')[0], ch = P.proj.chars.find((c) => c.id === ci); if (!ch) continue;
+          const A = (a.ang * Math.PI) / 180, ux = -Math.cos(A), uy = -Math.sin(A), f = a.force * ((P.proj.phys && P.proj.phys.force) ?? 1);
+          const R = simRoot(ci), dv = lin(linInv(charMatrix(ch)), ux * 220 * f, uy * 220 * f); R.vx += dv[0]; R.vy += dv[1];
+          for (const e of parts) if (e.ch === ch) { e.st.bs.forEach((b) => { b.vx += ux * 140 * f; b.vy += uy * 140 * f + 60 * f; b.vs += 2.5 * f; }); if (e.parent) e.st.sr.v += (Math.random() - 0.5) * 60 * f; }
+          if (a.s) P.onSound(a.s);
+        }
+      }
+      if (G && G.e) ik();
+    }
+    // segurar: membro (IK em cadeia até o tronco) ou o corpo inteiro
+    function grab(h, sx, sy) {
+      if (!h) return false;
+      if (h.e.parent) {
+        const chain = []; let c = h.e; while (c && c.parent && chain.length < 4) { chain.push(c); c = c.parent; }
+        G = { e: h.e, pt: [h.part.x + h.lx, h.part.y + h.ly], tx: sx, ty: sy, chain };
+        chain.forEach((j) => { j.st.sr.hold = true; });
+      } else {
+        const R = simRoot(h.char.id), o = ap(P.roots[h.char.id], 0, 0);
+        R.held = true; G = { root: h.char.id, off: [sx - o[0], sy - o[1]], last: [sx, sy, performance.now()], vel: [0, 0] };
+      }
+      return true;
+    }
+    function drag(sx, sy) {
+      if (!G) return;
+      if (G.e) { G.tx = sx; G.ty = sy; return; }
+      const ch = P.proj.chars.find((c) => c.id === G.root); if (!ch) return;
+      const R = simRoot(G.root), o = ap(P.roots[G.root], 0, 0), dx = sx - G.off[0] - o[0], dy = sy - G.off[1] - o[1], d = lin(linInv(charMatrix(ch)), dx, dy);
+      R.x += d[0]; R.y += d[1];
+      const now = performance.now(), dt = Math.max(0.008, (now - G.last[2]) / 1000);
+      G.vel = [(sx - G.last[0]) / dt, (sy - G.last[1]) / dt]; G.last = [sx, sy, now];
+    }
+    function ungrab() {
+      if (!G) return;
+      if (G.e) G.chain.forEach((j) => { j.st.sr.hold = false; j.st.sr.v = 0; });
+      else { const R = simRoot(G.root), ch = P.proj.chars.find((c) => c.id === G.root); R.held = false; if (ch) { const v = lin(linInv(charMatrix(ch)), G.vel[0], G.vel[1]); R.vx = clamp(v[0], -3000, 3000); R.vy = clamp(v[1], -3000, 3000); } }
+      G = null;
+    }
+    function ik() { // CCD: gira cada junta para levar o ponto segurado até o dedo
+      const flex = P.proj.sim.flex;
+      for (let it = 0; it < 4; it++) {
+        for (const j of G.chain) {
+          const E = ap(G.e.st.M, G.pt[0], G.pt[1]), Pj = pivotW(j);
+          const d = wrap(Math.atan2(G.ty - Pj[1], G.tx - Pj[0]) - Math.atan2(E[1] - Pj[1], E[0] - Pj[0]));
+          j.st.sr.r = clamp(j.st.sr.r + sgn(j.parent.st.M) * d * 57.3 * 0.7, -flex, flex);
+          pose();
+        }
+      }
+    }
+    function push(chId, sx, sy) { // empurrão no corpo (coordenadas do palco)
+      const ch = P.proj.chars.find((c) => c.id === chId); if (!ch) return;
+      const R = simRoot(chId), v = lin(linInv(charMatrix(ch)), sx, sy); R.vx += v[0]; R.vy += v[1]; R.vr += (Math.random() - 0.5) * 200;
+      for (const e of parts) if (e.ch === ch) { if (e.parent) e.st.sr.v += (Math.random() - 0.5) * 400; e.st.bs.forEach((b) => { b.vy += 200; b.vs += 3; }); }
+    }
+    function capturePose(chId) {
+      const r = {}; for (const e of parts) if (e.ch.id === chId && e.st.ch) r[e.q.id] = Math.round(e.st.ch[0] * 10) / 10;
+      const rc = P.rootCh[chId] || [0, 0, 0]; return { r, root: [rc[1], rc[2], rc[0]] };
+    }
+    function applyPose(pz) { // a pose salva vira o deslocamento do simulador
+      for (const e of parts) if (e.ch.id === pz.char && pz.r[e.q.id] != null) { const anim = e.st.ch ? e.st.ch[0] - (P.simOn ? e.st.sr.r : 0) : 0; e.st.sr.r = pz.r[e.q.id] - anim; e.st.sr.v = 0; }
     }
     /* ---- física: glúteos/peito (molas) e balanço (cabelo) ---- */
     function physics(dt0) {
@@ -660,7 +841,7 @@ window.MoaAnim = (() => {
         }
       }
       acc += Math.min(dt, 0.1); let n = 0;
-      while (acc >= STEP && n++ < 10) { pose(); physics(STEP); acc -= STEP; }
+      while (acc >= STEP && n++ < 10) { pose(); if (P.simOn && P.proj.sim) simStep(STEP); physics(STEP); acc -= STEP; }
       if (n === 0) pose();
       stepFx(dt);
       if (P.rec) recFrame(dt);
@@ -854,13 +1035,14 @@ window.MoaAnim = (() => {
       return [c * sx, sn * sx, -sn * sy, c * sy, ch.x, ch.y];
     }
 
-    Object.assign(P, { playSound, emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
+    Object.assign(P, { simOn: false, simStep, simReset, grab, drag, ungrab, capturePose, applyPose, attachTarget, push, playSound, emit, useSkill, startRec, stopRec, renderFx, atPoint, fxById, rootCh: {}, fxCanvas: opts.fxCanvas || null,
       load, rebuild, update, render, resize, fit, zoomAt, toStage, toScreen, hit, slap, pull, squeeze, release,
       resetPhysics, partMatrix, charMatrix, pose, gl, canvas });
+    Object.defineProperty(P, 'holding', { get: () => !!G });
     return P;
   }
 
-  return { ac, AUD_RE, VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
+  return { simDefaults, ac, AUD_RE, VER, LIM, SNDS, EASES, SHAPES, TIPS, BASES, fxDef, toyParams, newProject, sanitize, newId, Player, sound, sample, local, mul, ap, inv, clamp, num };
 })();
 </script>
 <script>/* Parceiro opcional nos minigames e na Casa Mágica (escolha no botão 👤):
@@ -1251,11 +1433,13 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
   /* ===================== modos e ferramentas ===================== */
   const TOOLS = { rig: [['move', '✥', 'Mover a peça (os filhos vão junto; Alt = sozinha)'], ['pivot', '◎', 'Mudar o pivô (ponto onde a peça gira)'], ['scale', '⤢', 'Tamanho da peça']],
     anim: [['rot', '↻', 'Girar no pivô'], ['move', '✥', 'Mover'], ['scale', '⤢', 'Esticar']],
-    phys: [['bump', '🍑', 'Mexer nas áreas de física (centro e bordas)']], fx: [], test: [] };
+    phys: [['bump', '🍑', 'Mexer nas áreas de física (centro e bordas)']], fx: [], sim: [], test: [] };
   TOOLS.rig.splice(1, 0, ['rot', '↻', 'Girar o personagem inteiro (selecione 🧍)']);
   function setMode(m) {
-    ED.mode = m; document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
-    if (P.rec && m !== 'test') toggleRec();
+    const prev = ED.mode; ED.mode = m; document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    if (P.rec && m !== prev) toggleRec();
+    if (m === 'sim' && !P.simOn) P.simReset();
+    P.simOn = m === 'sim'; ED.pickAttach = null;
     P.rest = m === 'rig'; P.playing = m === 'test' || m === 'fx'; if (m === 'rig') P.t = 0;
     const tl = TOOLS[m]; if (!tl.some((t) => t[0] === ED.tool)) ED.tool = tl.length ? tl[0][0] : null;
     document.body.dataset.mode = m;
@@ -1275,6 +1459,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
       anim: 'Animar: escolha o tempo embaixo, arraste a peça (↻ gira, ✥ move). A chave é gravada sozinha.',
       phys: 'Física: selecione a peça, ➕ área de física à direita; arraste o centro/bordas. Toque fora para testar o tapa.',
       fx: 'Efeitos: crie partículas, escolha os efeitos de toque e monte habilidades à direita. Toque no palco para ver o efeito.',
+      sim: 'Simulador: arraste membros (IK) e o corpo; 🪂 ragdoll com gravidade, chão e sofá; 🔗 encaixe com vai-e-vem; 📸 poses e ⏺ gravar viram animação.',
       test: 'Testar: botões tocam animações e habilidades. Toque = tapa, arrastar = puxar, segurar = apertar. ⏺ grava tudo como animação.' };
     $('#hint').textContent = H2[ED.mode];
   }
@@ -1355,6 +1540,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     box.append(s1);
 
     if (ED.mode === 'fx') { fxPanel(box); return; }
+    if (ED.mode === 'sim') { simPanel(box); return; }
     if (ED.mode === 'phys') box.append(physLimits());
     const ch = selChar(), q = selPart();
     if (ch && q) box.append(partPanel(ch, q));
@@ -1605,6 +1791,19 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     if (PT.size === 2) { const [a, b] = [...PT.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: P.view.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ox: P.view.ox, oy: P.view.oy }; drag = null; return; }
     const x = e.offsetX, y = e.offsetY;
     if (e.button === 1 || e.button === 2 || ED.space) { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+    if (ED.mode === 'sim') {
+      const h = P.hit(x, y);
+      if (ED.pickAttach != null) {
+        const a = proj.sim.attach[ED.pickAttach];
+        if (h && a && h.char.id !== a.who) { a.to = h.key; a.lx = h.part.x + h.lx - h.part.x; a.ly = h.ly; ED.pickAttach = null; commit(); refresh(); toast('Ponto do encaixe escolhido.'); }
+        else toast('Toque no corpo de outro personagem.');
+        return;
+      }
+      if (!h) { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+      ED.sel = { char: h.char.id, part: h.part.id, bump: -1 };
+      drag = { sim: h, x, y, t0: performance.now(), moved: false };
+      return;
+    }
     if (ED.mode === 'fx') {
       const f = proj.fx.find((v) => v.id === ED.fxSel) || proj.fx[0];
       if (f) P.emit(f, P.toStage(x, y), true); else toast('Crie um efeito à direita (➕ Novo efeito).');
@@ -1647,6 +1846,10 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     if (!drag) return;
     const x = e.offsetX, y = e.offsetY, dx = (x - drag.x) / P.view.s, dy = (y - drag.y) / P.view.s;
     if (drag.pan) { P.view.ox = drag.ox + x - drag.x; P.view.oy = drag.oy + y - drag.y; return; }
+    if (drag.sim) {
+      if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) > 6) { drag.moved = true; P.grab(drag.sim, ...P.toStage(drag.x, drag.y)); }
+      if (drag.moved) P.drag(...P.toStage(x, y)); return;
+    }
     if (drag.touch) {
       if (Math.hypot(x - drag.x, y - drag.y) > 6) drag.moved = true;
       if (drag.moved) P.pull(drag.touch, dx / (drag.touch.char.s || 1), dy / (drag.touch.char.s || 1)); return;
@@ -1694,6 +1897,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
   const endPtr = (e) => {
     PT.delete(e.pointerId); if (PT.size < 2) pinch = null;
     if (!drag) return;
+    if (drag.sim) { if (drag.moved) P.ungrab(); else if (drag.sim.b >= 0) P.slap(drag.sim); drag = null; return; }
     if (drag.touch) {
       clearTimeout(drag.lp);
       if (!drag.moved && !drag.sq && performance.now() - drag.t0 < 350) P.slap(drag.touch);
@@ -1715,6 +1919,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     // borda do palco
     const [x0, y0] = P.toScreen(0, 0), [x1, y1] = P.toScreen(proj.w, proj.h);
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.setLineDash([4, 4]); c.strokeRect(x0, y0, x1 - x0, y1 - y0); c.setLineDash([]);
+    if (ED.mode === 'sim') { drawSimOverlay(c); return; }
     if (ED.mode === 'test' || ED.mode === 'fx') return;
     const ch = selChar(); if (!ch || !P.roots) return;
     // pivôs e ligações de todas as peças do personagem
@@ -1912,6 +2117,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
       ['⚙️ Física sem limite', 'No 🍑 Física: dureza (1 = parado), deformação máxima, força e velocidade da cena toda. ⚙️ Gerar cria movimento automático (onda, quique, mola).'],
       ['🎵 Sons', 'Importe MP3/WAV/OGG (modo ✨ Efeitos ou 🎵＋ na linha do tempo). Use com 🔊＋, nos toques e nas habilidades. O vídeo exportado sai com som.'],
       ['📥 Importar PNG/JPG', 'Imagem inteira com física, recortar em peças (desenhe contornos), quadro a quadro (várias imagens ou sprite sheet) ou peças separadas. Também dá para arrastar arquivos para a janela.'],
+      ['🦴 Simulador', 'Arraste membros (IK) ou o corpo. 🪂 Ragdoll com gravidade, chão e sofá; 🔗 Encaixe com vai-e-vem que empurra o corpo; 📸 poses salvas viram chave; ⏺ grava a simulação como animação.'],
       ['Atalhos', 'Espaço = tocar/pausar · Ctrl+Z/Ctrl+Y = desfazer/refazer · Ctrl+S = salvar · roda/pinça = zoom · arrastar fundo = mover a vista · Shift ao girar = passos de 15°.'],
     ];
     for (const [t, d] of steps) { b.append(el('h4', null, t), el('p', null, d)); }
@@ -2053,7 +2259,7 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
 
   /* ===================== gravar a jogada (vira animação editável) ===================== */
   function toggleRec() {
-    if (!P.rec) { P.startRec(); P.playing = true; toast('⏺ Gravando: toque, puxe, use as habilidades e troque de animação.'); renderTest(); return; }
+    if (!P.rec) { P.startRec(); if (ED.mode === 'test') P.playing = true; toast('⏺ Gravando: toque, puxe, use as habilidades e troque de animação.'); refresh(); return; }
     const n = proj.clips.filter((c) => c.name.startsWith('Gravação')).length + 1, clip = P.stopRec('Gravação ' + n);
     if (!clip) { renderTest(); return toast('Gravação curta demais.'); }
     const nk = proj.clips.reduce((a, c) => a + Object.values(c.tracks).reduce((b, k) => b + k.length, 0), 0) + Object.values(clip.tracks).reduce((b, k) => b + k.length, 0);
@@ -2458,6 +2664,98 @@ window.MOA_LIB = {"chars":[{"id":"nyx","name":"Nyx (frente)","group":"Nyx","asse
     modal('✂️ Recortar em peças', b); draw();
   }
 
+
+  /* ===================== 🦴 Simulador (esqueleto, ragdoll, chão, encaixe, poses) ===================== */
+  function simPanel(box) {
+    const S = proj.sim;
+    const s = sec('🦴 Simulador');
+    s.append(el('p', 'muted', 'Arraste uma mão, pé ou cabeça: o membro segue pelas juntas (IK). Arraste o tronco para mover o corpo todo (solte em movimento para jogar). Toque rápido numa área 🍑 = tapa.'));
+    const chk = (label, get, set) => { const l = el('label', 'chk'), i = el('input'); i.type = 'checkbox'; i.checked = get(); i.addEventListener('change', () => { set(i.checked); commit(); refresh(); }); l.append(i, label); return l; };
+    s.append(chk(' 🪂 Ragdoll (gravidade no corpo e nas juntas)', () => S.ragdoll, (v) => { S.ragdoll = v; }),
+      chk(' 📌 Preso no lugar (só os membros caem)', () => S.anchor, (v) => { S.anchor = v; }),
+      chk(' 🦴 Mostrar ossos', () => ED.bones !== false, (v) => { ED.bones = v; }));
+    s.append(slider('Gravidade', S.grav, 0, 3, 0.05, (v) => { S.grav = v; }), slider('Rigidez das juntas', S.stiff, 0, 1, 0.01, (v) => { S.stiff = v; }),
+      slider('Flexibilidade (°)', S.flex, 5, 180, 1, (v) => { S.flex = v; }), slider('Quique', S.bounce, 0, 0.95, 0.01, (v) => { S.bounce = v; }),
+      slider('Atrito', S.fric, 0, 1, 0.01, (v) => { S.fric = v; }), slider('Altura do chão', S.floor, 0.05, 1.5, 0.005, (v) => { S.floor = v; }));
+    s.append(chk(' 🛋️ Sofá / plataforma', () => S.sofa.on, (v) => { S.sofa.on = v; }));
+    if (S.sofa.on) s.append(slider('Sofá x', S.sofa.x, -1, 2, 0.01, (v) => { S.sofa.x = v; }), slider('Sofá altura', S.sofa.y, 0, 1.5, 0.005, (v) => { S.sofa.y = v; }), slider('Sofá largura', S.sofa.w, 0.02, 3, 0.01, (v) => { S.sofa.w = v; }));
+    const bt = el('div', 'btns');
+    bt.append(btn('↺ Resetar', () => P.simReset(), 'Volta tudo para a pose da animação'),
+      btn('💥 Empurrão', () => { const ch = selChar() || proj.chars[0]; if (!ch) return; P.push(ch.id, (Math.random() - 0.5) * 900, -700); P.playSound('thump'); }, 'Joga o personagem selecionado para cima'),
+      btn(P.playing ? '⏸ Animação' : '▶ Animação', () => { P.playing = !P.playing; refresh(); }, 'A animação continua por baixo da simulação'),
+      btn(P.rec ? '⏹ Parar gravação' : '⏺ Gravar simulação', toggleRec, 'O que acontecer vira uma animação editável', P.rec ? 'on' : ''));
+    s.append(bt); box.append(s);
+    // poses salvas
+    const ps = sec('📸 Poses');
+    ps.append(btn('📸 Salvar pose do personagem selecionado', () => {
+      const ch = selChar(); if (!ch) return toast('Selecione um personagem.');
+      if (proj.poses.length >= 40) return toast('Máximo de 40 poses.');
+      const n = prompt('Nome da pose:', 'Pose ' + (proj.poses.length + 1)); if (!n) return;
+      proj.poses.push(Object.assign({ id: M.newId('o'), name: n.replace(/[<>]/g, '').slice(0, 40), char: ch.id }, P.capturePose(ch.id))); commit(); refresh();
+    }, null, 'wide'));
+    for (const pz of proj.poses) {
+      const ch = charById(pz.char); if (!ch) continue;
+      const r = el('div', 'btns');
+      r.append(el('span', 'muted', pz.name + ' · ' + ch.name), btn('▶ Aplicar', () => P.applyPose(pz), 'Põe o personagem nesta pose'),
+        btn('◆ Virar chave', () => {
+          for (const q of ch.parts) if (pz.r[q.id] != null) setKey(ch.id + '/' + q.id, P.t, { r: pz.r[q.id] });
+          setKey(ch.id + '/_root', P.t, { x: pz.root[0], y: pz.root[1], r: pz.root[2] }); commit(); toast('Chaves gravadas em ' + P.t.toFixed(2) + 's de "' + curClip().name + '".'); refresh();
+        }, 'Grava a pose como chave no tempo atual'),
+        btn('🗑', () => { proj.poses = proj.poses.filter((x) => x !== pz); commit(); refresh(); }));
+      ps.append(r);
+    }
+    box.append(ps);
+    // encaixe
+    const at = sec('🔗 Encaixe (parceiro / brinquedo)');
+    at.append(el('p', 'muted', 'O personagem escolhido aponta a ponta para um ponto do corpo e faz vai-e-vem; no fundo, empurra o corpo e sacode a física.'));
+    at.append(btn('➕ Novo encaixe', () => {
+      if (proj.chars.length < 2) return toast('Precisa de 2 personagens (ex.: Cilindro ou 🧸 Brinquedo + alguém).');
+      if (S.attach.length >= 6) return;
+      const who = proj.chars[proj.chars.length - 1], tgt = proj.chars.find((c) => c !== who), q = tgt.parts.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+      const b = q.bumps.length > 1 ? [(q.bumps[0].cx + q.bumps[1].cx) / 2, Math.max(q.bumps[0].cy, q.bumps[1].cy) + Math.min(q.bumps[0].ry, q.bumps[1].ry) * 0.4] : [q.w / 2, q.h * 0.6];
+      S.attach.push({ who: who.id, to: tgt.id + '/' + q.id, lx: b[0], ly: b[1], ang: 90, depth: 0.3, speed: 1.5, force: 1, on: true, s: 'slap' });
+      commit(); refresh(); toast('Encaixe criado. Toque em 🎯 e depois no corpo para escolher o ponto.');
+    }, null, 'wide'));
+    S.attach.forEach((a, i) => {
+      const b = el('div', 'bump');
+      const who = el('select'); for (const c of proj.chars) who.append(new Option('quem: ' + c.name, c.id, false, c.id === a.who));
+      who.addEventListener('change', () => { if (a.to.startsWith(who.value + '/')) return toast('Escolha outro personagem.'); a.who = who.value; commit(); });
+      const on = el('label', 'chk'), oc = el('input'); oc.type = 'checkbox'; oc.checked = a.on; oc.addEventListener('change', () => { a.on = oc.checked; commit(); }); on.append(oc, ' ligado');
+      const ss = el('select'); sndOptions(ss, a.s, '— sem som —'); ss.addEventListener('change', () => { a.s = ss.value || null; commit(); });
+      const tc = charById(a.to.split('/')[0]), tp = tc && tc.parts.find((x) => x.id === a.to.split('/')[1]);
+      b.append(who, el('small', 'muted', 'ponto: ' + (tc ? tc.name + ' › ' + (tp ? tp.name : 'corpo') : '?')),
+        btn(ED.pickAttach === i ? '🎯 toque no corpo…' : '🎯 Escolher ponto', () => { ED.pickAttach = ED.pickAttach === i ? null : i; refresh(); }, 'Depois toque no lugar do corpo', ED.pickAttach === i ? 'on' : ''),
+        slider('Direção° (de onde vem)', a.ang, -180, 180, 1, (v) => { a.ang = v; }), slider('Profundidade', a.depth, 0, 1, 0.01, (v) => { a.depth = v; }),
+        slider('Velocidade (vezes/s)', a.speed, 0, 6, 0.05, (v) => { a.speed = v; }), slider('Força', a.force, 0, 5, 0.05, (v) => { a.force = v; }), on, ss,
+        btn('🗑 Apagar encaixe', () => { S.attach.splice(i, 1); commit(); refresh(); }));
+      at.append(b);
+    });
+    box.append(at);
+  }
+
+  function drawSimOverlay(c) {
+    const S = proj.sim;
+    const fy = P.toScreen(0, S.floor * proj.h)[1];
+    c.strokeStyle = 'rgba(122,255,176,0.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, fy); c.lineTo(P.W, fy); c.stroke();
+    c.fillStyle = 'rgba(122,255,176,0.08)'; c.fillRect(0, fy, P.W, P.H - fy);
+    if (S.sofa.on) { const [a, b] = P.toScreen(S.sofa.x * proj.w, S.sofa.y * proj.h), [a2] = P.toScreen((S.sofa.x + S.sofa.w) * proj.w, 0); c.fillStyle = 'rgba(255,122,208,0.25)'; c.fillRect(a, b, a2 - a, 10 * P.view.s); c.strokeStyle = '#ff7ad0'; c.strokeRect(a, b, a2 - a, 10 * P.view.s); }
+    if (ED.bones !== false && P.roots) for (const ch of proj.chars) for (const q of ch.parts) {
+      const m = P.partMatrix(ch.id + '/' + q.id); if (!m) continue;
+      const p = P.toScreen(...M.ap(m, q.x + q.px, q.y + q.py));
+      // osso: do pivô até o ponto mais longe da peça (a "ponta")
+      let far = [q.x + q.w / 2, q.y + q.h / 2], fd = -1;
+      for (const [u, v] of [[0, 0], [q.w, 0], [0, q.h], [q.w, q.h], [q.w / 2, 0], [q.w / 2, q.h], [0, q.h / 2], [q.w, q.h / 2]]) { const d = (q.x + u - q.x - q.px) ** 2 + (q.y + v - q.y - q.py) ** 2; if (d > fd) { fd = d; far = [q.x + u, q.y + v]; } }
+      const ends = [[q.x + q.px + (far[0] - q.x - q.px) * 0.8, q.y + q.py + (far[1] - q.y - q.py) * 0.8]];
+      for (const en of ends) {
+        const t = P.toScreen(...M.ap(m, en[0], en[1])), dx = t[0] - p[0], dy = t[1] - p[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * Math.min(6, L * 0.15), ny = dx / L * Math.min(6, L * 0.15);
+        c.fillStyle = q.id === ED.sel.part ? 'rgba(255,209,102,0.55)' : 'rgba(255,255,255,0.28)'; c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + dx * 0.2 + nx, p[1] + dy * 0.2 + ny); c.lineTo(t[0], t[1]); c.lineTo(p[0] + dx * 0.2 - nx, p[1] + dy * 0.2 - ny); c.closePath(); c.fill(); c.stroke();
+      }
+      c.fillStyle = q.parent ? '#ffd166' : '#ff7ad0'; c.beginPath(); c.arc(p[0], p[1], q.parent ? 3.5 : 5, 0, 7); c.fill();
+    }
+    S.attach.forEach((a, i) => { const T = P.attachTarget(a); if (!T) return; const p = P.toScreen(...T); c.strokeStyle = ED.pickAttach === i ? '#ffd166' : '#7ad0ff'; c.lineWidth = 2; c.beginPath(); c.arc(p[0], p[1], 8, 0, 7); c.moveTo(p[0] - 12, p[1]); c.lineTo(p[0] + 12, p[1]); c.moveTo(p[0], p[1] - 12); c.lineTo(p[0], p[1] + 12); c.stroke(); });
+    c.lineWidth = 1;
+  }
   /* ===================== teclado ===================== */
   window.addEventListener('keydown', (e) => {
     if (e.target.matches('input, select, textarea')) return;
