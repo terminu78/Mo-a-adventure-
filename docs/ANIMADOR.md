@@ -1,0 +1,237 @@
+# 🎬 Moa Animador: manual
+
+O Animador serve para criar **personagens desmontados em peças**, **animações** (as interações), **física**
+(glúteos, peito, coxas e cabelo que balançam) e **cenas** com vários personagens. Ele já vem com todos os
+personagens e cenários do jogo. Depois de pronta, a cena é exportada para o jogo, para vídeo, para GIF ou
+para sprite sheet.
+
+- **Arquivo:** `game/dist/animador.html` (no pacote do Windows: `Animador.html`, ao lado do `.exe`).
+- **Como abrir:** dê dois cliques no arquivo e ele abre no navegador (Chrome, Edge ou Firefox). Funciona sem internet.
+- **Privacidade:** nada sai do seu aparelho. O Animador não acessa a rede: ele só lê os arquivos que você escolhe.
+
+---
+
+## 1. A tela
+
+| Lugar | O que tem |
+|---|---|
+| **Topo** | 📄 Novo · 📂 Abrir · 💾 Salvar · 📤 Exportar · ↶ ↷ desfazer/refazer · modos **🧩 Montar / 🎞️ Animar / 🍑 Física / ▶ Testar** · ❓ Ajuda |
+| **Esquerda (biblioteca)** | **Personagens** (todos os do jogo), **Cenários** (cenas prontas e fundos) e **Meus** (os seus) |
+| **Meio** | O palco (a área tracejada é o quadro da cena), as ferramentas à direita e a **linha do tempo** embaixo |
+| **Direita (inspetor)** | Ajustes da cena, dos personagens, da peça selecionada e da chave |
+
+No celular, a vista fica em cima e os painéis ficam embaixo (role a tela).
+
+**Mover a vista:** arraste o fundo vazio para mover, use a roda do mouse ou a pinça para dar zoom, e ⟲ para caber na tela.
+
+---
+
+## 2. O que vem pronto
+
+**Personagens (já em peças, com pivôs, pais e física):**
+- **Nyx:** de frente (com piscar), sentada na Sala, engatinhando, de costas, tomando dano, comemorando, caída, dormindo (3) e deitada (Fuckable Ass).
+- **Clarise:** em pé (em peças) e na pia.
+- **Camila:** em pé (em peças), na mina e na cortina.
+- **Robôs:** as 12 da Casa Mágica, com física nos glúteos.
+- **Objetos:** brinquedo rosa, monstro, namorado, cilindro e parceiro (silhueta).
+
+Cada um já vem com animações (Respirar, Piscar, Acenar, Pular, Rebolar, Quicar, Twerk, Pounding, Engatinhar, Esfregar louça...).
+
+**Cenários → Cenas prontas:** Quarto: Nyx · Sala: Nyx no sofá · Fuckable Ass (Nyx + cilindro, sincronizados) ·
+Cozinha: Clarise · Cortina: Camila · Mina: Camila · Casa Mágica: Lyra + parceiro.
+
+Ao tocar num personagem da biblioteca, ele entra na cena atual. As animações dele se juntam às da cena **pelo nome**:
+se a cena já tem "Pounding", as chaves do novo personagem entram nessa mesma animação. É assim que dois
+personagens ficam sincronizados.
+
+---
+
+## 3. Criar o seu personagem desmontado (passo a passo)
+
+### 3.1 Prepare as peças (no seu programa de desenho)
+1. Desenhe o personagem inteiro e **separe cada parte num PNG com fundo transparente**:
+   cabeça, cabelo de trás, tronco, braço de cima, antebraço, mão, coxa, canela, pé...
+2. **Deixe uma sobra** onde as peças se encontram (por exemplo, o topo da coxa entra um pouco embaixo do quadril).
+   Assim não aparece buraco quando a peça gira.
+3. Peças que vão ter física (glúteo, peito) precisam ter **área sobrando** em volta, porque a imagem estica.
+4. Para trocar de quadro (olho aberto/fechado, boca, mão aberta/fechada), faça **imagens do mesmo tamanho** para a mesma peça.
+5. Tamanho máximo: 1024 px no lado maior (o Animador reduz se passar). Formatos: PNG, JPG ou WEBP.
+
+### 3.2 Monte (modo 🧩 Montar)
+1. **Meus → ➕ Personagem com minhas peças** e escolha todos os PNGs de uma vez. As peças aparecem lado a lado.
+2. Toque numa peça e arraste com **✥** para encaixar. Os filhos vão juntos; segure **Alt** para mover só a peça.
+3. Com **◎ Pivô**, arraste a cruz para a **junta**: o ombro do braço, o quadril da coxa, o pescoço da cabeça.
+   É em volta desse ponto que a peça gira.
+4. No inspetor, escolha o **pai** de cada peça: mão → antebraço → braço → tronco. O tronco (ou o quadril) fica sem pai: ele é a raiz.
+5. Ajuste quem fica na frente com **⬆ Z / ⬇ Z**. Z maior fica na frente.
+6. Para trocar de quadro, toque em **＋** em "Imagens da peça" e adicione as outras versões.
+7. Para mover, escalar ou espelhar o personagem inteiro, use o botão **🧍 Nome** no topo da lista
+   (aparece um quadrado no pé dele). Os campos x, y e escala também ficam ali.
+8. Toque em **⭐** para guardar o personagem em **Meus** e reaproveitar em outras cenas.
+
+> Dica: a origem do personagem (0,0) fica **entre os pés, no chão**. Monte o corpo com os pés perto dela.
+
+---
+
+## 4. Animar (modo 🎞️ Animar)
+
+A animação funciona com **poses-chave (◆)**. Você faz algumas poses em tempos diferentes e o Animador cria o movimento entre elas.
+
+1. Escolha ou crie a animação no seletor (**＋** cria, **✎** renomeia, **⧉** duplica, **🗑** apaga).
+   **Cada animação vira um botão de interação no jogo.**
+2. Defina a **duração** (⏱) e se ela **repete**.
+3. Toque na **linha do tempo** para escolher o tempo (passos de 1/24 s).
+4. Arraste a peça no palco:
+   - **↻** gira em volta do pivô (segure **Shift** para passos de 15°);
+   - **✥** move;
+   - **⤢** estica (com **Shift**, só na altura: bom para "amassar" ao pular).
+5. Com **chave automática** ligada, cada mexida grava uma ◆. Também existem **◆ Chave** (só a peça), **◆ Todas** (o personagem inteiro) e **🗑 Chave**.
+6. **Suavização** (vale da chave atual até a próxima): suave, linear, acelera, freia ou **salto** (troca seca, boa para piscar e trocar de imagem).
+7. No inspetor, a seção **◆ Chave** permite digitar giro, x, y, escala, opacidade e **imagem** (o número do quadro).
+8. Arraste uma ◆ na linha do tempo para mudar o tempo dela.
+9. **Sons:** escolha (tapa, batida, suspiro, beijo, pop, gemido) e toque em **🔊＋** no tempo desejado. **🔇** apaga o som mais perto do tempo atual.
+10. **▶ / Espaço** toca e pausa.
+
+**Receitas rápidas:**
+- **Respirar:** tronco com escala y 1 → 1,015 → 1 em 2,4 s, repetindo.
+- **Pular:** a linha 🧍 do personagem (raiz) com y 0 → -40 → 0 e escala y 0,9 na hora de agachar/cair. A física balança sozinha na queda.
+- **Twerk/Pounding:** a raiz descendo e subindo rápido (0,4 a 0,6 s), com um som de tapa no impacto.
+- **Piscar:** a imagem da cabeça muda de 0 para 1 e volta, com suavização "salto".
+
+---
+
+## 5. Física (modo 🍑 Física)
+
+1. Selecione a peça (glúteo, peito, coxa) e toque em **➕ Área de física**.
+2. Arraste as alças da área:
+   - 🟡 **centro**;
+   - 🔵 **largura**;
+   - 🟢 **altura**.
+3. Ajuste no inspetor:
+   - **Firmeza:** 0 = muito mole, 1 = durinha;
+   - **Peso (inércia):** quanto ela atrasa ao se mover;
+   - **Ângulo:** gira a área.
+4. **Balanço tipo cabelo:** a ponta de baixo da peça balança de lado (cabelo, rabo, saia).
+5. **Malha:** quantos quadradinhos dobram a imagem. Mais quadradinhos deixam a dobra mais suave, mas pesam mais.
+6. Toque na área para testar na hora: **toque** = tapa, **arrastar** = puxar, **segurar** = apertar.
+
+Cada peça aceita até 6 áreas. A física reage sozinha a qualquer movimento da animação.
+
+---
+
+## 6. Testar (modo ▶ Testar)
+
+Ele funciona como no jogo:
+- os botões embaixo tocam cada animação;
+- **Velocidade** de 0,25× a 3×;
+- **Firmeza** geral (ou **↺ do arquivo** para usar a firmeza de cada área);
+- toque = tapa, arrastar = puxar, segurar = apertar.
+
+---
+
+## 7. Salvar, abrir e exportar
+
+- **💾 Salvar** baixa `nome-da-cena.moa`, com tudo dentro (peças, animações, física e cenário). **📂 Abrir** carrega esse arquivo de volta.
+- **Salvamento automático:** a cada 5 s o Animador guarda uma cópia no navegador. Se fechar sem querer, ele continua de onde parou.
+  Mesmo assim, **use 💾 Salvar**, porque limpar os dados do navegador apaga essa cópia.
+- **📤 Exportar:**
+  - **📦 Pacote para o jogo (.moa):** no jogo, abra **Mapa → 🎬 Minhas cenas → 📥 Importar cena**.
+    Cada animação vira um botão, com tapa, puxar e apertar, velocidade e firmeza.
+  - **🎥 Vídeo WebM:** grava cerca de 4 s da animação escolhida, sem som.
+  - **🌀 GIF animado:** até 512 px e 256 cores.
+  - **🖼️ Sprite sheet PNG:** todos os quadros numa imagem só. O nome do arquivo informa o tamanho do quadro e quantos são.
+
+Escolha a **animação**, o **tamanho** e os **quadros por segundo** na janela de exportação.
+
+---
+
+## 8. Atalhos
+
+| Tecla | Ação |
+|---|---|
+| Espaço | tocar/pausar |
+| Ctrl+Z / Ctrl+Y (ou Ctrl+Shift+Z) | desfazer / refazer |
+| Ctrl+S | salvar .moa |
+| K | gravar chave da peça selecionada |
+| Delete | apagar a peça selecionada (modo Montar) |
+| Roda / pinça | zoom |
+| Arrastar o fundo, botão do meio ou direito | mover a vista |
+
+---
+
+## 9. Limites (para não travar o jogo nem o celular)
+
+- 12 personagens por cena, 80 peças por personagem, 8 imagens por peça e 6 áreas de física por peça.
+- 40 animações por cena, de até 120 s cada, e 6000 chaves no total.
+- Até 8 MB por imagem e 80 MB por arquivo.
+
+O Animador e o jogo **conferem todo arquivo aberto**:
+- números fora do limite são cortados;
+- nomes com `<` `>` são limpos;
+- só são aceitas imagens PNG, JPG ou WEBP embutidas;
+- o que não for reconhecido é ignorado.
+
+Um arquivo .moa não executa nada: ele contém só dados.
+
+---
+
+## 10. Formato .moa (para quem quer editar à mão)
+
+É um JSON:
+
+```json
+{
+  "v": 1, "name": "Minha cena", "w": 400, "h": 600, "pixel": true,
+  "bg": { "color": "#2a1f4a", "asset": null },
+  "assets": { "i1": { "data": "data:image/png;base64,..." } },
+  "chars": [{
+    "id": "c1", "name": "Nyx", "x": 200, "y": 570, "s": 1.3, "flip": false,
+    "parts": [{
+      "id": "p1", "name": "tronco", "imgs": ["i1"], "x": -40, "y": -200, "w": 80, "h": 120,
+      "px": 40, "py": 110, "parent": null, "z": 0, "vis": true, "grid": [6, 6], "sway": 0,
+      "bumps": [{ "cx": 40, "cy": 80, "rx": 20, "ry": 18, "a": 0, "f": 0.35, "m": 1 }]
+    }]
+  }],
+  "clips": [{
+    "id": "a1", "name": "Twerk", "dur": 0.5, "loop": true,
+    "tracks": { "c1/_root": [{ "t": 0, "y": 0 }, { "t": 0.25, "y": -6 }, { "t": 0.5, "y": 0 }],
+                "c1/p1":    [{ "t": 0, "r": -3, "e": "ease" }, { "t": 0.25, "r": 3 }] },
+    "ev": [{ "t": 0.25, "s": "slap" }]
+  }]
+}
+```
+
+**Personagem e peças:**
+- **x, y, w, h** da peça ficam no espaço do personagem (0,0 = entre os pés).
+- **px, py** é o pivô, medido dentro da peça.
+- **parent** é o `id` da peça pai.
+
+**Chaves:**
+
+| Campo | Significado |
+|---|---|
+| `t` | tempo (s) |
+| `r` | giro (graus) |
+| `x`, `y` | deslocamento |
+| `sx`, `sy` | escala |
+| `a` | opacidade 0..1 |
+| `f` | número da imagem |
+| `e` | `ease`, `linear`, `in`, `out` ou `step` |
+
+**Física e sons:**
+- **bumps:** `cx`, `cy` = centro; `rx`, `ry` = raios; `a` = ângulo; `f` = firmeza 0..1; `m` = peso.
+- **sway:** 0..3.
+- **Trilha `_root`:** move o personagem inteiro.
+- **Sons (`ev`):** `slap`, `thump`, `sigh`, `kiss`, `pop` ou `moan`.
+
+---
+
+## 11. Para desenvolvedores
+
+| Arquivo | O que faz |
+|---|---|
+| `game/moa_anim.js` | Motor: leitura segura (`sanitize`), pose, física e WebGL. É o mesmo no jogo e no Animador. |
+| `game/scenes.js` | 🎬 Minhas cenas no jogo (IndexedDB `moa-cenas`). |
+| `editor/animador.html`, `.css`, `.js` | O Animador (para desenvolver: abra `editor/animador.html` direto). |
+| `tools/editor_assets.py` | Gera `editor/assets.js` com os personagens do jogo desmontados (rode de novo quando a arte mudar). |
+| `tools/build_editor.py` | Gera `game/dist/animador.html`, um arquivo único com CSP por hash e sem rede. |

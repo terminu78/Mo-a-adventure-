@@ -2055,7 +2055,16 @@
     else if (b.dataset.place === 'mine') { if (!S.camRescued) enterPlace(mineScene); }
     else if (b.dataset.place === 'camila') { if (S.camRescued) enterPlace(() => camHouse(false)); }
     else if (b.dataset.place === 'lab') enterLab();
+    else if (b.dataset.place === 'scenes') enterScenes();
   });
+  /* ---- 🎬 Minhas cenas: cenas do Animador (game/scenes.js) ---- */
+  let SCN = null;
+  function enterScenes() {
+    if (!window.MoaScenes || !window.MoaAnim) return toast('Cenas indisponíveis.');
+    if (!SCN) SCN = window.MoaScenes({ toast, onExit: () => { document.body.classList.remove('inlab'); $('#actions').hidden = false; openMap(); } });
+    exitSala(); tray.hidden = true; bubble.hidden = true; $('#actions').hidden = true;
+    document.body.classList.add('inlab'); SCN.open();
+  }
   /* ---- Casa Mágica Midiática (game/lab.js) ---- */
   let LAB = null;
   function makeLab() {

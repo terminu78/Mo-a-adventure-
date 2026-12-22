@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moa Animador</title>
+<link rel="stylesheet" href="animador.css">
+</head>
+<body>
+<header id="top">
+  <b class="logo">🎬 Moa Animador</b>
+  <div class="grp">
+    <button id="bNew" title="Projeto novo">📄 Novo</button>
+    <button id="bOpen" title="Abrir arquivo .moa">📂 Abrir</button>
+    <button id="bSave" title="Salvar arquivo .moa">💾 Salvar</button>
+    <button id="bExport" title="Exportar">📤 Exportar</button>
+    <button id="bUndo" title="Desfazer (Ctrl+Z)">↶</button>
+    <button id="bRedo" title="Refazer (Ctrl+Y)">↷</button>
+  </div>
+  <nav id="modes">
+    <button data-mode="rig" class="on" title="Montar o personagem: posição das peças, pivôs e pais">🧩 Montar</button>
+    <button data-mode="anim" title="Animar: poses-chave na linha do tempo">🎞️ Animar</button>
+    <button data-mode="phys" title="Física: glúteos, peito, cabelo">🍑 Física</button>
+    <button data-mode="test" title="Testar como no jogo">▶ Testar</button>
+  </nav>
+  <button id="bHelp" title="Como usar">❓ Ajuda</button>
+</header>
+
+<aside id="lib">
+  <div class="tabs"><button data-lib="chars" class="on">Personagens</button><button data-lib="bgs">Cenários</button><button data-lib="mine">Meus</button></div>
+  <div id="libList"></div>
+</aside>
+
+<main id="center">
+  <div id="view">
+    <canvas id="stage"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="tools">
+      <button data-tool="rot" class="on" title="Girar a peça no pivô">↻</button>
+      <button data-tool="move" title="Mover a peça">✥</button>
+      <button data-tool="scale" title="Esticar / encolher">⤢</button>
+      <span class="sep"></span>
+      <button id="zIn" title="Aproximar">＋</button><button id="zOut" title="Afastar">－</button><button id="zFit" title="Caber na tela">⟲</button>
+    </div>
+    <div id="testbar" hidden></div>
+    <div id="hint"></div>
+  </div>
+  <footer id="timeline">
+    <div class="row">
+      <select id="clipSel" title="Animação (vira um botão de interação no jogo)"></select>
+      <button id="clipAdd" title="Nova animação">＋</button>
+      <button id="clipRen" title="Renomear">✎</button>
+      <button id="clipDup" title="Duplicar">⧉</button>
+      <button id="clipDel" title="Apagar animação">🗑</button>
+      <label title="Duração em segundos">⏱ <input id="clipDur" type="number" min="0.1" max="120" step="0.1"></label>
+      <label title="Repetir sem parar"><input id="clipLoop" type="checkbox"> repetir</label>
+      <span class="sep"></span>
+      <button id="tStart" title="Início">⏮</button>
+      <button id="tPlay" title="Tocar / pausar (Espaço)">▶</button>
+      <span id="tLabel">0.00s</span>
+    </div>
+    <div class="row">
+      <button id="kAdd" title="Gravar chave da peça selecionada neste tempo">◆ Chave</button>
+      <button id="kAll" title="Gravar chave de todas as peças do personagem">◆ Todas</button>
+      <button id="kDel" title="Apagar a chave neste tempo">🗑 Chave</button>
+      <select id="kEase" title="Suavização a partir desta chave">
+        <option value="ease">suave</option><option value="linear">linear</option><option value="in">acelera</option><option value="out">freia</option><option value="step">salto</option>
+      </select>
+      <label title="Mexer uma peça grava a chave sozinho"><input id="autoKey" type="checkbox" checked> chave automática</label>
+      <span class="sep"></span>
+      <select id="sndSel" title="Som"><option value="slap">tapa</option><option value="thump">batida</option><option value="sigh">suspiro</option><option value="kiss">beijo</option><option value="pop">pop</option><option value="moan">gemido</option></select>
+      <button id="sndAdd" title="Tocar este som neste tempo">🔊＋</button>
+      <button id="sndDel" title="Apagar som perto deste tempo">🔇</button>
+    </div>
+    <canvas id="keys" title="Clique para ir ao tempo; arraste uma chave para mudar o tempo dela"></canvas>
+  </footer>
+</main>
+
+<aside id="insp"></aside>
+
+<div id="modal" hidden><div class="box"></div></div>
+<div id="toast" hidden></div>
+<input id="fileOpen" type="file" accept=".moa,.json,application/json" hidden>
+<input id="filePng" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+<input id="fileBg" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<input id="fileFrame" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+
+<script src="../game/moa_anim.js"></script>
+<script src="../game/partner.js"></script>
+<script src="assets.js"></script>
+<script src="animador.js"></script>
+</body>
+</html>

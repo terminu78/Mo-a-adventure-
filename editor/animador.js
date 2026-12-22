@@ -1,0 +1,959 @@
+/* Moa Animador: monta personagens em peças, anima com poses-chave, edita a física e exporta.
+ * Tudo local: nada vai para a internet. Projetos ficam no arquivo .moa que você salva
+ * (e uma cópia de segurança automática no navegador, IndexedDB).
+ */
+'use strict';
+(() => {
+  const M = window.MoaAnim, LIB = window.MOA_LIB || { chars: [], bgs: [] };
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const clamp = M.clamp, FPS = 24, MAX_IMG = 1024;
+  const stage = $('#stage'), over = $('#overlay'), octx = over.getContext('2d'), keysCv = $('#keys'), kctx = keysCv.getContext('2d');
+
+  let proj = M.newProject();
+  const P = M.Player(stage);
+  const ED = { mode: 'rig', tool: 'move', sel: { char: null, part: null, bump: -1 }, dirty: false, tlDirty: true, lib: 'chars' };
+
+  /* ===================== utilidades ===================== */
+  function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, ms); }
+  const curClip = () => proj.clips[P.clip] || proj.clips[0];
+  const charById = (id) => proj.chars.find((c) => c.id === id);
+  const selChar = () => charById(ED.sel.char);
+  const selPart = () => { const c = selChar(); return c && ED.sel.part && ED.sel.part !== '_root' ? c.parts.find((q) => q.id === ED.sel.part) : null; };
+  const trackKey = () => ED.sel.char && ED.sel.part ? ED.sel.char + '/' + ED.sel.part : null;
+  const snapT = (t) => Math.round(t * FPS) / FPS;
+  const linInv = (m) => { const d = m[0] * m[3] - m[1] * m[2] || 1e-9; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, 0, 0]; };
+  const det = (m) => m[0] * m[3] - m[1] * m[2];
+  function download(blob, name) {
+    const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name.replace(/[^\w\- .()]/g, '_');
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  // imagem enviada -> PNG limpo (tira metadados, limita o tamanho)
+  function fileToPng(file) {
+    return new Promise((ok, bad) => {
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 30e6) return bad(new Error('Use PNG, JPG ou WEBP de até 30 MB.'));
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, MAX_IMG / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+        const c = el('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url); ok({ data: c.toDataURL('image/png'), w, h, name: file.name.replace(/\.[^.]+$/, '') });
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('Imagem inválida.')); };
+      img.src = url;
+    });
+  }
+
+  /* ===================== histórico (desfazer) ===================== */
+  const H = { undo: [], redo: [] };
+  const snap = () => JSON.stringify(proj, (k, v) => (k === 'assets' ? undefined : v));
+  let lastSnap = null;
+  function commit() {
+    const s = snap(); if (s === lastSnap) return;
+    if (lastSnap) { H.undo.push(lastSnap); if (H.undo.length > 80) H.undo.shift(); }
+    H.redo.length = 0; lastSnap = s; ED.dirty = true; ED.tlDirty = true;
+  }
+  function restore(s) {
+    const assets = proj.assets; proj = JSON.parse(s); proj.assets = assets; lastSnap = s;
+    P.proj = proj; P.rebuild(); fixSel(); refresh();
+  }
+  function undo() { if (!H.undo.length) return; H.redo.push(snap()); restore(H.undo.pop()); }
+  function redo() { if (!H.redo.length) return; H.undo.push(snap()); restore(H.redo.pop()); }
+  function fixSel() {
+    if (!charById(ED.sel.char)) ED.sel = { char: proj.chars[0] ? proj.chars[0].id : null, part: null, bump: -1 };
+    else if (ED.sel.part && ED.sel.part !== '_root' && !selPart()) ED.sel.part = null;
+    P.clip = clamp(P.clip, 0, proj.clips.length - 1);
+  }
+
+  /* ===================== armazenamento local (IndexedDB) ===================== */
+  const DB = (() => {
+    let db = null;
+    const open = () => db ? Promise.resolve(db) : new Promise((ok, bad) => {
+      const r = indexedDB.open('moa-animador', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('chars'); };
+      r.onsuccess = () => { db = r.result; ok(db); }; r.onerror = () => bad(r.error);
+    });
+    const tx = (store, mode, fn) => open().then((d) => new Promise((ok, bad) => {
+      const t = d.transaction(store, mode), s = t.objectStore(store), req = fn(s);
+      t.oncomplete = () => ok(req && req.result); t.onerror = () => bad(t.error);
+    }));
+    return {
+      get: (st, k) => tx(st, 'readonly', (s) => s.get(k)), put: (st, k, v) => tx(st, 'readwrite', (s) => s.put(v, k)),
+      del: (st, k) => tx(st, 'readwrite', (s) => s.delete(k)), all: (st) => tx(st, 'readonly', (s) => s.getAll()),
+    };
+  })();
+  setInterval(() => {
+    if (!ED.dirty) return; ED.dirty = false;
+    DB.put('kv', 'autosave', JSON.stringify(pruned())).catch(() => {});
+  }, 5000);
+
+  /* ===================== projeto ===================== */
+  function pruned() { // tira imagens que ninguém usa
+    const used = new Set(); if (proj.bg.asset) used.add(proj.bg.asset);
+    for (const c of proj.chars) for (const q of c.parts) q.imgs.forEach((i) => used.add(i));
+    const out = JSON.parse(JSON.stringify(proj, (k, v) => (k === 'assets' ? undefined : v)));
+    out.assets = {}; for (const id of used) if (proj.assets[id]) out.assets[id] = proj.assets[id];
+    out.v = M.VER; return out;
+  }
+  async function setProject(p, keepView) {
+    proj = p; P.clip = 0; P.t = 0; ED.sel = { char: p.chars[0] ? p.chars[0].id : null, part: null, bump: -1 };
+    await P.load(proj); P.resetPhysics(); if (!keepView) P.fit();
+    H.undo.length = H.redo.length = 0; lastSnap = snap(); refresh();
+  }
+  function charBox(parts) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const q of parts) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x + q.w); y1 = Math.max(y1, q.y + q.h); }
+    return parts.length ? { x0, y0, x1, y1 } : { x0: -50, y0: -100, x1: 50, y1: 0 };
+  }
+  // biblioteca -> projeto (as animações se juntam pelo nome)
+  async function addChar(src, place) {
+    if (proj.chars.length >= M.LIM.chars) return toast('Máximo de ' + M.LIM.chars + ' personagens por cena.');
+    const id = M.newId('c');
+    for (const [aid, data] of Object.entries(src.assets)) proj.assets[aid] = { data: typeof data === 'string' ? data : data.data };
+    const parts = JSON.parse(JSON.stringify(src.parts));
+    const b = charBox(parts), hgt = b.y1 - b.y0;
+    const s = place && place.s ? place.s : clamp((proj.h * 0.8) / Math.max(1, hgt), 0.05, 8);
+    const ch = { id, name: src.name, x: place && place.x != null ? place.x : proj.w / 2, y: place && place.y != null ? place.y : proj.h * 0.95 - b.y1 * s, s, flip: !!(place && place.flip), parts };
+    proj.chars.push(ch);
+    for (const c of src.clips || []) {
+      let dst = proj.clips.find((x) => x.name === c.name);
+      if (!dst) {
+        if (proj.clips.length === 1 && !Object.keys(proj.clips[0].tracks).length && !proj.clips[0].ev.length && proj.clips[0].id === 'idle' && !src.keepIdle) {
+          dst = proj.clips[0]; Object.assign(dst, { name: c.name, dur: c.dur, loop: c.loop });
+        } else { dst = { id: M.newId('a'), name: c.name, dur: c.dur, loop: c.loop, tracks: {}, ev: [] }; proj.clips.push(dst); }
+        dst.ev = (c.ev || []).map((e) => ({ ...e }));
+      }
+      for (const [k, v] of Object.entries(c.tracks)) dst.tracks[id + '/' + k] = v.map((x) => Object.assign({ r: 0, x: 0, y: 0, sx: 1, sy: 1, a: 1, f: 0, e: 'ease' }, x));
+    }
+    await P.load(proj); ED.sel = { char: id, part: null, bump: -1 }; commit(); refresh();
+    return ch;
+  }
+  function charToLib(ch) { // personagem do projeto -> item de "Meus"
+    const assets = {}; for (const q of ch.parts) for (const i of q.imgs) if (proj.assets[i]) assets[i] = proj.assets[i].data;
+    const clips = [];
+    for (const c of proj.clips) {
+      const tracks = {}; let n = 0;
+      for (const [k, v] of Object.entries(c.tracks)) if (k.startsWith(ch.id + '/')) { tracks[k.slice(ch.id.length + 1)] = v; n++; }
+      if (n) clips.push({ name: c.name, dur: c.dur, loop: c.loop, tracks, ev: c.ev });
+    }
+    return { id: M.newId('m'), name: ch.name, group: 'Meus', assets, parts: ch.parts, clips };
+  }
+
+  /* ---- personagens gerados na hora (parceiro do jogo) ---- */
+  function genChar(kind) {
+    const c = el('canvas'), g = c.getContext('2d');
+    if (kind === 'man') {
+      c.width = 150; c.height = 300; window.MoaPartner.man(g, 75, 182, 240, 1, false, 0.75);
+    } else {
+      c.width = 44; c.height = 220; const r = 18;
+      const gr = g.createLinearGradient(4, 0, 40, 0);
+      gr.addColorStop(0, 'rgba(200,240,255,0.55)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.8)'); gr.addColorStop(0.65, 'rgba(160,210,255,0.4)'); gr.addColorStop(1, 'rgba(120,170,255,0.6)');
+      g.fillStyle = gr; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(4, 216); g.lineTo(4, 4 + r); g.arc(22, 4 + r, r, Math.PI, 0); g.lineTo(40, 216); g.closePath(); g.fill(); g.stroke();
+    }
+    const id = 'gen_' + kind, w = c.width, h = c.height;
+    return { id, name: kind === 'man' ? 'Parceiro (silhueta)' : 'Cilindro', group: 'Objetos', assets: { [id]: c.toDataURL('image/png') },
+      parts: [{ id: 'corpo', name: 'corpo', imgs: [id], x: -w / 2, y: -h, w, h, px: w / 2, py: h, parent: null, z: 0, vis: true, grid: [2, 2], sway: 0, bumps: [] }],
+      clips: [{ name: 'Pounding', dur: 0.6, loop: true, tracks: { _root: [{ t: 0, y: 30 }, { t: 0.12, y: 0, e: 'out' }, { t: 0.6, y: 30 }] }, ev: [] }] };
+  }
+  const libChar = (id) => (id === 'gen_man' || id === 'gen_cyl' ? genChar(id.slice(4)) : LIB.chars.find((c) => c.id === id));
+  // cenas prontas: personagens + cenário + animações sincronizadas
+  const SCENES = [
+    { name: 'Quarto: Nyx', bg: null, color: '#3b2a5c', chars: [['nyx']] },
+    { name: 'Sala: Nyx no sofá', color: '#4a2d4f', chars: [['sala']] },
+    { name: 'Fuckable Ass (Nyx + cilindro)', color: '#1d1430', chars: [['nyx_deitada'], ['gen_cyl', 'slot']] },
+    { name: 'Cozinha: Clarise', bg: 'bg_clarise_wall', chars: [['clarise']] },
+    { name: 'Cortina: Camila', bg: 'bg_m_curtain_bg', chars: [['camila']] },
+    { name: 'Mina: Camila', bg: 'bg_m_mine_bg', chars: [['camila']] },
+    { name: 'Casa Mágica: Lyra + parceiro', color: '#2b1840', chars: [['robo_r01'], ['gen_man', 'behind']] },
+  ];
+  async function loadScene(sc) {
+    const p = M.newProject(); p.name = sc.name;
+    if (sc.color) p.bg.color = sc.color;
+    await setProject(p);
+    if (sc.bg) setBg(sc.bg);
+    let first = null;
+    for (const [id, how] of sc.chars) {
+      const src = libChar(id); if (!src) continue;
+      if (!how) { first = await addChar(src); continue; }
+      const q = first.parts[0], cfgSlot = [0.47, 0.6];
+      const sx = first.x + (q.x + q.w * cfgSlot[0]) * first.s, sy = first.y + (q.y + q.h * cfgSlot[1]) * first.s;
+      if (how === 'slot') await addChar(src, { x: sx, y: sy + 230 * first.s, s: first.s * 1.1 });
+      else await addChar(src, { x: first.x + q.w * 0.3 * first.s, y: first.y + 20, s: first.s * 1.2 });
+      const ch = proj.chars[proj.chars.length - 1]; ch.parts[0].z = how === 'behind' ? -1 : 1;
+    }
+    P.rebuild(); P.fit(); commit(); refresh();
+  }
+  function setBg(id) {
+    if (!id) { proj.bg.asset = null; } else {
+      const b = LIB.bgs.find((x) => x.id === id); if (!b) return;
+      proj.assets[b.id] = { data: b.data }; proj.bg.asset = b.id;
+    }
+    P.load(proj).then(() => { commit(); refresh(); });
+  }
+
+  /* ===================== biblioteca (esquerda) ===================== */
+  async function renderLib() {
+    const box = $('#libList'); box.textContent = '';
+    document.querySelectorAll('#lib .tabs button').forEach((b) => b.classList.toggle('on', b.dataset.lib === ED.lib));
+    const item = (name, sub, img, fn, del) => {
+      const b = el('button', 'item'); if (img) { const i = el('img'); i.src = img; i.alt = ''; b.append(i); }
+      const t = el('span'); t.append(el('b', null, name)); if (sub) t.append(el('small', null, sub)); b.append(t);
+      b.addEventListener('click', fn);
+      if (del) { const x = el('span', 'del', '🗑'); x.title = 'Apagar'; x.addEventListener('click', (e) => { e.stopPropagation(); del(); }); b.append(x); }
+      box.append(b);
+    };
+    if (ED.lib === 'chars') {
+      let grp = '';
+      const all = LIB.chars.concat([genChar('cyl'), genChar('man')].map((c) => Object.assign(c, { gen: true })));
+      for (const c of all) {
+        if (c.group !== grp) { grp = c.group; box.append(el('h4', null, grp)); }
+        const big = c.parts.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+        const data = c.assets[big.imgs[0]];
+        item(c.name, c.clips.map((x) => x.name).join(' · ') || 'sem animação', typeof data === 'string' ? data : data.data, () => addChar(c.gen ? genChar(c.id.slice(4)) : c));
+      }
+    } else if (ED.lib === 'bgs') {
+      box.append(el('h4', null, 'Cenas prontas do jogo'));
+      for (const sc of SCENES) item(sc.name, sc.chars.length + ' personagem(ns)', null, () => { if (confirm('Trocar o projeto atual por "' + sc.name + '"? (Salve antes se quiser guardar.)')) loadScene(sc); });
+      box.append(el('h4', null, 'Cenários'));
+      item('Só cor', 'sem imagem', null, () => setBg(null));
+      for (const b of LIB.bgs) item(b.name, 'imagem do jogo', b.data, () => setBg(b.id));
+      item('📁 Minha imagem…', 'PNG/JPG/WEBP', null, () => $('#fileBg').click());
+    } else {
+      box.append(el('h4', null, 'Meus personagens'));
+      const mine = await DB.all('chars').catch(() => []);
+      if (!mine.length) box.append(el('p', 'muted', 'Selecione um personagem na cena e toque em ⭐ Guardar em Meus.'));
+      for (const c of mine) {
+        const d = c.parts[0] && c.assets[c.parts[0].imgs[0]];
+        item(c.name, c.parts.length + ' peças', d, () => addChar(c), async () => { if (confirm('Apagar "' + c.name + '" de Meus?')) { await DB.del('chars', c.id); renderLib(); } });
+      }
+      box.append(el('h4', null, 'Criar do zero'));
+      item('➕ Personagem com minhas peças', 'carregue PNGs: cabeça, tronco, coxa…', null, () => { ED.newChar = true; $('#filePng').click(); });
+    }
+  }
+  document.querySelectorAll('#lib .tabs button').forEach((b) => b.addEventListener('click', () => { ED.lib = b.dataset.lib; renderLib(); }));
+
+  /* ===================== peças próprias ===================== */
+  $('#filePng').addEventListener('change', async (e) => {
+    const files = [...e.target.files].slice(0, M.LIM.parts); e.target.value = '';
+    if (!files.length) return;
+    let ch = ED.newChar ? null : selChar(); ED.newChar = false;
+    const imgs = [];
+    for (const f of files) { try { imgs.push(await fileToPng(f)); } catch (err) { toast(err.message); } }
+    if (!imgs.length) return;
+    if (!ch) {
+      if (proj.chars.length >= M.LIM.chars) return toast('Máximo de personagens.');
+      const maxH = Math.max(...imgs.map((i) => i.h)), totW = imgs.reduce((t, i) => t + i.w + 10, 0);
+      ch = { id: M.newId('c'), name: 'Meu personagem', x: proj.w / 2, y: proj.h * 0.9, s: clamp(Math.min((proj.h * 0.6) / maxH, (proj.w * 0.9) / totW), 0.05, 4), flip: false, parts: [] };
+      proj.chars.push(ch);
+    }
+    // peças lado a lado, em cima do chão; depois é só arrastar para montar
+    let x = -imgs.reduce((a, i) => a + i.w + 10, 0) / 2;
+    for (const im of imgs) {
+      if (ch.parts.length >= M.LIM.parts) break;
+      const aid = M.newId('i'); proj.assets[aid] = { data: im.data };
+      const pid = M.newId('p');
+      ch.parts.push({ id: pid, name: im.name.slice(0, 40) || 'peça', imgs: [aid], x, y: -im.h, w: im.w, h: im.h, px: im.w / 2, py: im.h * 0.15,
+        parent: null, z: ch.parts.length, vis: true, grid: [6, 6], sway: 0, bumps: [] });
+      x += im.w + 10;
+      ED.sel = { char: ch.id, part: pid, bump: -1 };
+    }
+    await P.load(proj); commit(); refresh(); toast('Peças adicionadas. Arraste para montar e marque o pivô (◎).');
+  });
+  $('#fileFrame').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; const q = selPart(); if (!f || !q) return;
+    if (q.imgs.length >= M.LIM.imgs) return toast('Máximo de ' + M.LIM.imgs + ' imagens por peça.');
+    try { const im = await fileToPng(f), aid = M.newId('i'); proj.assets[aid] = { data: im.data }; q.imgs.push(aid); await P.load(proj); commit(); refresh(); }
+    catch (err) { toast(err.message); }
+  });
+  $('#fileBg').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const im = await fileToPng(f), aid = M.newId('b'); proj.assets[aid] = { data: im.data }; proj.bg.asset = aid; await P.load(proj); commit(); refresh(); }
+    catch (err) { toast(err.message); }
+  });
+
+  /* ===================== chaves ===================== */
+  function sampled(track, t) { const o = {}; M.sample(curClip().tracks[track], t, o); return o; }
+  function setKey(track, t, vals) {
+    const clip = curClip(); t = clamp(snapT(t), 0, clip.dur);
+    let ks = clip.tracks[track];
+    if (!ks) { ks = clip.tracks[track] = []; if (t > 0) ks.push({ t: 0, r: 0, x: 0, y: 0, sx: 1, sy: 1, a: 1, f: 0, e: 'ease' }); }
+    let k = ks.find((x) => Math.abs(x.t - t) < 0.5 / FPS);
+    if (!k) { const s = sampled(track, t); k = { t, r: s.r, x: s.x, y: s.y, sx: s.sx, sy: s.sy, a: s.a, f: s.f, e: $('#kEase').value }; ks.push(k); ks.sort((a, b) => a.t - b.t); }
+    Object.assign(k, vals); ED.tlDirty = true; return k;
+  }
+  const keyAt = (track, t) => { const ks = curClip().tracks[track]; return ks && ks.find((x) => Math.abs(x.t - t) < 0.5 / FPS); };
+
+  /* ===================== modos e ferramentas ===================== */
+  const TOOLS = { rig: [['move', '✥', 'Mover a peça (os filhos vão junto; Alt = sozinha)'], ['pivot', '◎', 'Mudar o pivô (ponto onde a peça gira)'], ['scale', '⤢', 'Tamanho da peça']],
+    anim: [['rot', '↻', 'Girar no pivô'], ['move', '✥', 'Mover'], ['scale', '⤢', 'Esticar']],
+    phys: [['bump', '🍑', 'Mexer nas áreas de física (centro e bordas)']], test: [] };
+  function setMode(m) {
+    ED.mode = m; document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    P.rest = m === 'rig'; P.playing = m === 'test'; if (m === 'rig') P.t = 0;
+    const tl = TOOLS[m]; if (!tl.some((t) => t[0] === ED.tool)) ED.tool = tl.length ? tl[0][0] : null;
+    document.body.dataset.mode = m;
+    refresh();
+  }
+  document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  function renderTools() {
+    const box = $('#tools'); box.querySelectorAll('[data-tool]').forEach((b) => b.remove());
+    for (const [id, ic, tip] of TOOLS[ED.mode].slice().reverse()) {
+      const b = el('button', ED.tool === id ? 'on' : '', ic); b.dataset.tool = id; b.title = tip;
+      b.addEventListener('click', () => { ED.tool = id; renderTools(); hint(); });
+      box.prepend(b);
+    }
+  }
+  function hint() {
+    const H2 = { rig: 'Montar: toque numa peça para selecionar e arraste. ◎ = pivô. Pai e ordem (Z) ficam à direita.',
+      anim: 'Animar: escolha o tempo embaixo, arraste a peça (↻ gira, ✥ move). A chave é gravada sozinha.',
+      phys: 'Física: selecione a peça, ➕ área de física à direita; arraste o centro/bordas. Toque fora para testar o tapa.',
+      test: 'Testar: botões embaixo tocam as animações. Toque = tapa, arrastar = puxar, segurar = apertar.' };
+    $('#hint').textContent = H2[ED.mode];
+  }
+
+  /* ===================== inspetor (direita) ===================== */
+  function numIn(label, val, step, fn, opt = {}) {
+    const l = el('label', 'num'); l.append(el('span', null, label));
+    const i = el('input'); i.type = 'number'; i.step = step; i.value = Math.round(val * 1000) / 1000;
+    if (opt.min != null) i.min = opt.min; if (opt.max != null) i.max = opt.max;
+    i.addEventListener('input', () => { const v = parseFloat(i.value); if (Number.isFinite(v)) { fn(clamp(v, opt.min ?? -1e4, opt.max ?? 1e4)); ED.tlDirty = true; } });
+    i.addEventListener('change', commit);
+    l.append(i); return l;
+  }
+  function slider(label, val, min, max, step, fn, after) {
+    const l = el('label', 'sld'); l.append(el('span', null, label));
+    const i = el('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = val;
+    const o = el('output', null, (+val).toFixed(2));
+    i.addEventListener('input', () => { fn(+i.value); o.textContent = (+i.value).toFixed(2); });
+    i.addEventListener('change', () => { commit(); if (after) after(); });
+    l.append(i, o); return l;
+  }
+  function btn(txt, fn, tip, cls) { const b = el('button', cls || '', txt); if (tip) b.title = tip; b.addEventListener('click', fn); return b; }
+  function textIn(val, fn, ph) {
+    const i = el('input'); i.type = 'text'; i.maxLength = 40; i.value = val; if (ph) i.placeholder = ph;
+    i.addEventListener('input', () => fn(i.value.replace(/[<>]/g, '').slice(0, 40))); i.addEventListener('change', () => { commit(); renderLib(); }); return i;
+  }
+  const sec = (title) => { const s = el('section'); s.append(el('h3', null, title)); return s; };
+
+  function renderInsp() {
+    const box = $('#insp'); box.textContent = '';
+    // ---- cena ----
+    const s0 = sec('🎬 Cena');
+    s0.append(textIn(proj.name, (v) => { proj.name = v || 'Minha cena'; }, 'nome da cena'));
+    const row = el('div', 'row2');
+    row.append(numIn('larg.', proj.w, 10, (v) => { proj.w = v; }, { min: 64, max: 4000 }), numIn('alt.', proj.h, 10, (v) => { proj.h = v; }, { min: 64, max: 4000 }));
+    const col = el('input'); col.type = 'color'; col.value = proj.bg.color; col.title = 'Cor de fundo';
+    col.addEventListener('input', () => { proj.bg.color = col.value; }); col.addEventListener('change', commit);
+    const px = el('label', 'chk'); const pc = el('input'); pc.type = 'checkbox'; pc.checked = proj.pixel;
+    pc.addEventListener('change', async () => { proj.pixel = pc.checked; for (const k in P.tex) { P.gl.deleteTexture(P.tex[k]); delete P.tex[k]; } await reloadTex(); commit(); });
+    px.append(pc, ' pixel art');
+    row.append(col, px); s0.append(row);
+    box.append(s0);
+
+    // ---- personagens e peças ----
+    const s1 = sec('🧍 Personagens');
+    if (!proj.chars.length) s1.append(el('p', 'muted', 'Toque num personagem da biblioteca (esquerda) para colocar na cena.'));
+    for (const ch of proj.chars) {
+      const on = ch.id === ED.sel.char;
+      const head = el('div', 'charrow' + (on ? ' on' : ''));
+      head.append(btn((on && ED.sel.part === '_root' ? '▣ ' : '🧍 ') + ch.name, () => { ED.sel = { char: ch.id, part: '_root', bump: -1 }; refresh(); }, 'Selecionar o personagem inteiro'));
+      s1.append(head);
+      if (!on) continue;
+      const tools = el('div', 'btns');
+      tools.append(
+        btn('⇋', () => { ch.flip = !ch.flip; commit(); }, 'Espelhar'),
+        btn('⬆', () => moveChar(ch, -1), 'Para trás (desenha antes)'), btn('⬇', () => moveChar(ch, 1), 'Para frente'),
+        btn('⧉', () => dupChar(ch), 'Duplicar personagem'),
+        btn('⭐', async () => { await DB.put('chars', M.newId('m'), Object.assign(charToLib(ch), {})).then(() => toast('Guardado em Meus.')).catch(() => toast('Sem espaço no navegador.')); }, 'Guardar em Meus'),
+        btn('🖼️＋', () => $('#filePng').click(), 'Adicionar peças (PNGs) a este personagem'),
+        btn('🗑', () => { if (confirm('Apagar ' + ch.name + '?')) delChar(ch); }, 'Apagar personagem'));
+      s1.append(textIn(ch.name, (v) => { ch.name = v || 'Personagem'; }), tools);
+      const r2 = el('div', 'row2');
+      r2.append(numIn('x', ch.x, 1, (v) => { ch.x = v; }), numIn('y', ch.y, 1, (v) => { ch.y = v; }), numIn('escala', ch.s, 0.05, (v) => { ch.s = v; }, { min: 0.05, max: 20 }));
+      s1.append(r2);
+      // árvore de peças (por pai)
+      const tree = el('div', 'tree');
+      const kids = (pid) => ch.parts.filter((q) => (q.parent || null) === pid).sort((a, b) => b.z - a.z);
+      const add = (q, d) => {
+        const r = el('div', 'part' + (q.id === ED.sel.part ? ' on' : '')); r.style.paddingLeft = (4 + d * 12) + 'px';
+        const eye = btn(q.vis ? '👁' : '🚫', (e) => { e.stopPropagation(); q.vis = !q.vis; commit(); refresh(); }, 'Mostrar/esconder');
+        const nm = el('span', null, q.name + (q.bumps.length ? ' 🍑' : '') + (q.sway ? ' 〰' : '') + (q.imgs.length > 1 ? ' 🎞' + q.imgs.length : ''));
+        r.append(eye, nm); r.addEventListener('click', () => { ED.sel = { char: ch.id, part: q.id, bump: -1 }; refresh(); });
+        tree.append(r); for (const k of kids(q.id)) add(k, d + 1);
+      };
+      for (const q of kids(null)) add(q, 0);
+      s1.append(tree);
+    }
+    box.append(s1);
+
+    const ch = selChar(), q = selPart();
+    if (ch && q) box.append(partPanel(ch, q));
+    if (ch && ED.sel.part && (ED.mode === 'anim' || ED.mode === 'test')) box.append(keyPanel());
+  }
+  function partPanel(ch, q) {
+    const s = sec('🧩 Peça: ' + q.name);
+    if (ED.mode === 'phys') return physPanel(s, q);
+    s.append(textIn(q.name, (v) => { q.name = v || 'peça'; }));
+    const par = el('select'); par.title = 'Pai: a peça acompanha o movimento do pai';
+    par.append(new Option('— sem pai (raiz) —', ''));
+    const desc = (id) => { const out = new Set([id]); let ch2 = true; while (ch2) { ch2 = false; for (const x of ch.parts) if (x.parent && out.has(x.parent) && !out.has(x.id)) { out.add(x.id); ch2 = true; } } return out; };
+    const bad = desc(q.id);
+    for (const x of ch.parts) if (!bad.has(x.id)) par.append(new Option('pai: ' + x.name, x.id, false, x.id === q.parent));
+    par.addEventListener('change', () => { q.parent = par.value || null; P.rebuild(); commit(); refresh(); });
+    s.append(par);
+    const bt = el('div', 'btns');
+    bt.append(btn('⬆ Z', () => { q.z += 1; P.rebuild(); commit(); refresh(); }, 'Desenhar na frente'),
+      btn('⬇ Z', () => { q.z -= 1; P.rebuild(); commit(); refresh(); }, 'Desenhar atrás'),
+      btn('⧉', () => dupPart(ch, q), 'Duplicar peça'),
+      btn('🗑', () => { delPart(ch, q); }, 'Apagar peça'));
+    s.append(bt);
+    const g = el('div', 'grid3');
+    g.append(numIn('x', q.x, 1, (v) => { q.x = v; }), numIn('y', q.y, 1, (v) => { q.y = v; }), numIn('z', q.z, 1, (v) => { q.z = v; P.rebuild(); }),
+      numIn('larg.', q.w, 1, (v) => { q.w = Math.max(1, v); }, { min: 1 }), numIn('alt.', q.h, 1, (v) => { q.h = Math.max(1, v); }, { min: 1 }),
+      numIn('pivô x', q.px, 1, (v) => { q.px = v; }), numIn('pivô y', q.py, 1, (v) => { q.py = v; }));
+    s.append(g);
+    // imagens (troca de quadro: olhos fechados, mão aberta…)
+    const im = el('div', 'frames'); im.append(el('small', null, 'Imagens da peça (troca de quadro na animação):'));
+    q.imgs.forEach((aid, i) => {
+      const f = el('span', 'frame'); const img = el('img'); img.src = proj.assets[aid] ? proj.assets[aid].data : ''; img.alt = '';
+      f.append(img, el('b', null, String(i)));
+      if (q.imgs.length > 1) f.append(btn('✖', () => { q.imgs.splice(i, 1); P.rebuild(); commit(); refresh(); }, 'Tirar esta imagem'));
+      im.append(f);
+    });
+    im.append(btn('＋', () => $('#fileFrame').click(), 'Adicionar outra imagem para esta peça'));
+    s.append(im);
+    return s;
+  }
+  function physPanel(s, q) {
+    s.append(el('p', 'muted', 'Áreas de física fazem a imagem balançar com o movimento e com o toque (glúteos, peito, coxas).'));
+    s.append(slider('Balanço tipo cabelo', q.sway, 0, 3, 0.05, (v) => { q.sway = v; }, () => P.rebuild()));
+    q.bumps.forEach((b, i) => {
+      const box = el('div', 'bump' + (i === ED.sel.bump ? ' on' : ''));
+      const head = el('div', 'btns'); head.append(btn('🍑 Área ' + (i + 1), () => { ED.sel.bump = i; refresh(); }), btn('🗑', () => { q.bumps.splice(i, 1); ED.sel.bump = -1; P.rebuild(); commit(); refresh(); }, 'Apagar área'));
+      box.append(head,
+        slider('Firmeza', b.f, 0, 1, 0.01, (v) => { b.f = v; }), slider('Peso (inércia)', b.m, 0, 3, 0.05, (v) => { b.m = v; }),
+        slider('Ângulo', b.a, -180, 180, 1, (v) => { b.a = v; }));
+      const g = el('div', 'grid3');
+      g.append(numIn('cx', b.cx, 1, (v) => { b.cx = v; }), numIn('cy', b.cy, 1, (v) => { b.cy = v; }), numIn('raio x', b.rx, 1, (v) => { b.rx = Math.max(1, v); }, { min: 1 }), numIn('raio y', b.ry, 1, (v) => { b.ry = Math.max(1, v); }, { min: 1 }));
+      box.append(g); s.append(box);
+    });
+    if (q.bumps.length < M.LIM.bumps) s.append(btn('➕ Área de física', () => {
+      q.bumps.push({ cx: q.w / 2, cy: q.h / 2, rx: q.w / 4, ry: q.h / 4, a: 0, f: 0.35, m: 1 });
+      ED.sel.bump = q.bumps.length - 1; P.rebuild(); commit(); refresh();
+    }, 'Nova área de física no meio da peça', 'wide'));
+    const g = el('div', 'grid3');
+    g.append(numIn('malha x', q.grid[0], 1, (v) => { q.grid[0] = Math.round(clamp(v, 1, 24)); P.rebuild(); }, { min: 1, max: 24 }),
+      numIn('malha y', q.grid[1], 1, (v) => { q.grid[1] = Math.round(clamp(v, 1, 24)); P.rebuild(); }, { min: 1, max: 24 }));
+    s.append(el('small', 'muted', 'Malha: mais quadradinhos = dobra mais suave (e pesa mais).'), g);
+    return s;
+  }
+  function keyPanel() {
+    const s = sec('◆ Chave em ' + P.t.toFixed(2) + 's'), tk = trackKey();
+    const k = keyAt(tk, P.t), v = k || sampled(tk, P.t);
+    if (!k) s.append(el('p', 'muted', 'Sem chave neste tempo (valores interpolados). Mexer cria uma.'));
+    const g = el('div', 'grid3'), set = (c) => (x) => { setKey(tk, P.t, { [c]: x }); };
+    g.append(numIn('giro°', v.r, 1, set('r')), numIn('x', v.x, 1, set('x')), numIn('y', v.y, 1, set('y')),
+      numIn('esc. x', v.sx, 0.01, set('sx'), { min: -20, max: 20 }), numIn('esc. y', v.sy, 0.01, set('sy'), { min: -20, max: 20 }),
+      numIn('opac.', v.a, 0.05, set('a'), { min: 0, max: 1 }));
+    const q = selPart();
+    if (q && q.imgs.length > 1) g.append(numIn('imagem', v.f, 1, (x) => setKey(tk, P.t, { f: Math.round(clamp(x, 0, q.imgs.length - 1)) }), { min: 0, max: q.imgs.length - 1 }));
+    s.append(g);
+    return s;
+  }
+  function moveChar(ch, d) { const i = proj.chars.indexOf(ch), j = clamp(i + d, 0, proj.chars.length - 1); proj.chars.splice(i, 1); proj.chars.splice(j, 0, ch); P.rebuild(); commit(); refresh(); }
+  function delChar(ch) {
+    proj.chars.splice(proj.chars.indexOf(ch), 1);
+    for (const c of proj.clips) for (const k of Object.keys(c.tracks)) if (k.startsWith(ch.id + '/')) delete c.tracks[k];
+    P.rebuild(); fixSel(); commit(); refresh();
+  }
+  async function dupChar(ch) {
+    const src = charToLib(ch); src.keepIdle = true;
+    const c2 = await addChar(src, { x: ch.x + 40, y: ch.y, s: ch.s, flip: ch.flip });
+    if (c2) c2.name = ch.name + ' 2';
+    refresh();
+  }
+  function dupPart(ch, q) {
+    if (ch.parts.length >= M.LIM.parts) return;
+    const n = JSON.parse(JSON.stringify(q)); n.id = M.newId('p'); n.name = q.name + ' 2'; n.x += 10; n.y += 10; ch.parts.push(n);
+    ED.sel.part = n.id; P.rebuild(); commit(); refresh();
+  }
+  function delPart(ch, q) {
+    for (const x of ch.parts) if (x.parent === q.id) x.parent = q.parent;
+    ch.parts.splice(ch.parts.indexOf(q), 1);
+    for (const c of proj.clips) delete c.tracks[ch.id + '/' + q.id];
+    ED.sel.part = null; P.rebuild(); commit(); refresh();
+  }
+  async function reloadTex() { for (const k of Object.keys(P.tex)) delete P.tex[k]; await P.load(Object.assign(proj, {})); }
+
+  /* ===================== animações (clips) ===================== */
+  function renderClips() {
+    const s = $('#clipSel'); s.textContent = '';
+    proj.clips.forEach((c, i) => s.append(new Option(c.name, i, false, i === P.clip)));
+    const c = curClip(); $('#clipDur').value = c.dur; $('#clipLoop').checked = c.loop;
+  }
+  $('#clipSel').addEventListener('change', (e) => { P.clip = +e.target.value; P.t = 0; ED.tlDirty = true; refresh(); });
+  $('#clipAdd').addEventListener('click', () => {
+    if (proj.clips.length >= M.LIM.clips) return toast('Máximo de animações.');
+    const n = prompt('Nome da animação (vira um botão no jogo):', 'Nova'); if (!n) return;
+    proj.clips.push({ id: M.newId('a'), name: n.replace(/[<>]/g, '').slice(0, 40), dur: 1, loop: true, tracks: {}, ev: [] });
+    P.clip = proj.clips.length - 1; P.t = 0; commit(); refresh();
+  });
+  $('#clipRen').addEventListener('click', () => { const n = prompt('Novo nome:', curClip().name); if (n) { curClip().name = n.replace(/[<>]/g, '').slice(0, 40); commit(); refresh(); } });
+  $('#clipDup').addEventListener('click', () => {
+    if (proj.clips.length >= M.LIM.clips) return;
+    const c = JSON.parse(JSON.stringify(curClip())); c.id = M.newId('a'); c.name += ' 2'; proj.clips.push(c); P.clip = proj.clips.length - 1; commit(); refresh();
+  });
+  $('#clipDel').addEventListener('click', () => {
+    if (proj.clips.length < 2) return toast('Precisa ter pelo menos uma animação.');
+    if (!confirm('Apagar a animação "' + curClip().name + '"?')) return;
+    proj.clips.splice(P.clip, 1); P.clip = 0; commit(); refresh();
+  });
+  $('#clipDur').addEventListener('change', (e) => {
+    const c = curClip(), d = clamp(parseFloat(e.target.value) || c.dur, 0.1, M.LIM.dur);
+    if (confirm('Esticar as chaves para a nova duração? (Cancelar = só cortar/estender o fim)')) {
+      const k = d / c.dur; for (const ks of Object.values(c.tracks)) ks.forEach((x) => { x.t *= k; }); c.ev.forEach((x) => { x.t *= k; });
+    }
+    c.dur = d; P.t = Math.min(P.t, d); commit(); refresh();
+  });
+  $('#clipLoop').addEventListener('change', (e) => { curClip().loop = e.target.checked; commit(); });
+  $('#tStart').addEventListener('click', () => { P.t = 0; P.resetPhysics(); ED.tlDirty = true; refresh(); });
+  $('#tPlay').addEventListener('click', togglePlay);
+  function togglePlay() {
+    if (ED.mode === 'rig') setMode('anim');
+    P.playing = !P.playing; if (P.playing && P.t >= curClip().dur) P.t = 0;
+    $('#tPlay').textContent = P.playing ? '⏸' : '▶'; if (!P.playing) { P.t = snapT(P.t); refresh(); }
+  }
+  $('#kAdd').addEventListener('click', () => { const tk = trackKey(); if (!tk) return toast('Selecione uma peça.'); setKey(tk, P.t, {}); commit(); refresh(); });
+  $('#kAll').addEventListener('click', () => {
+    const ch = selChar(); if (!ch) return toast('Selecione um personagem.');
+    setKey(ch.id + '/_root', P.t, {}); for (const q of ch.parts) setKey(ch.id + '/' + q.id, P.t, {}); commit(); refresh();
+  });
+  $('#kDel').addEventListener('click', () => {
+    const tk = trackKey(), ks = tk && curClip().tracks[tk]; if (!ks) return;
+    const i = ks.findIndex((x) => Math.abs(x.t - P.t) < 0.5 / FPS); if (i < 0) return toast('Nenhuma chave neste tempo.');
+    ks.splice(i, 1); if (!ks.length) delete curClip().tracks[tk]; commit(); refresh();
+  });
+  $('#kEase').addEventListener('change', (e) => { const k = keyAt(trackKey(), P.t); if (k) { k.e = e.target.value; commit(); } });
+  $('#sndAdd').addEventListener('click', () => {
+    const c = curClip(); if (c.ev.length >= M.LIM.ev) return;
+    c.ev.push({ t: snapT(P.t), s: $('#sndSel').value }); c.ev.sort((a, b) => a.t - b.t); M.sound($('#sndSel').value); commit(); ED.tlDirty = true;
+  });
+  $('#sndDel').addEventListener('click', () => {
+    const c = curClip(), i = c.ev.findIndex((e) => Math.abs(e.t - P.t) < Math.max(0.05, c.dur * 0.03));
+    if (i >= 0) { c.ev.splice(i, 1); commit(); ED.tlDirty = true; } else toast('Nenhum som perto deste tempo.');
+  });
+
+  /* ===================== linha do tempo ===================== */
+  const TL = { left: 92, rows: [], drag: null };
+  function tlRows() {
+    const ch = selChar(); const rows = [{ key: null, name: '🔊 sons' }];
+    if (!ch) return rows;
+    const c = curClip();
+    rows.push({ key: ch.id + '/_root', name: '🧍 ' + ch.name });
+    for (const q of ch.parts.slice().sort((a, b) => b.z - a.z)) {
+      const k = ch.id + '/' + q.id;
+      if (c.tracks[k] || q.id === ED.sel.part) rows.push({ key: k, name: q.name });
+    }
+    return rows;
+  }
+  function drawTimeline() {
+    const r = keysCv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    TL.rows = tlRows(); const hgt = 18 + TL.rows.length * 16;
+    if (keysCv.style.height !== hgt + 'px') keysCv.style.height = hgt + 'px';
+    const W = Math.max(50, r.width); keysCv.width = Math.round(W * dpr); keysCv.height = Math.round(hgt * dpr);
+    const c = kctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, hgt);
+    const clip = curClip(), x = (t) => TL.left + (t / clip.dur) * (W - TL.left - 10);
+    TL.x = x; TL.W = W;
+    c.fillStyle = '#1a1230'; c.fillRect(0, 0, W, hgt);
+    c.font = '10px sans-serif'; c.textBaseline = 'middle';
+    // régua
+    const step = clip.dur > 8 ? 1 : clip.dur > 3 ? 0.5 : clip.dur > 1 ? 0.25 : 0.1;
+    c.fillStyle = '#7d6aa8';
+    for (let t = 0; t <= clip.dur + 1e-6; t += step) { const X = x(t); c.fillRect(X, 0, 1, 6); c.fillText(t.toFixed(t % 1 ? 2 : 0), X + 2, 7); }
+    TL.rows.forEach((row, i) => {
+      const y = 18 + i * 16;
+      c.fillStyle = row.key && row.key.endsWith('/' + ED.sel.part) ? '#3a2860' : i % 2 ? '#211839' : '#1d1533'; c.fillRect(0, y, W, 16);
+      c.fillStyle = '#d9c9ff'; c.fillText(row.name.slice(0, 14), 4, y + 8);
+      if (!row.key) {
+        for (const e of clip.ev) { c.fillStyle = '#ffd166'; c.fillText('♪', x(e.t) - 3, y + 8); }
+      } else for (const k of clip.tracks[row.key] || []) {
+        const X = x(k.t); c.fillStyle = Math.abs(k.t - P.t) < 0.5 / FPS ? '#ffffff' : '#ff7ad0';
+        c.beginPath(); c.moveTo(X, y + 3); c.lineTo(X + 5, y + 8); c.lineTo(X, y + 13); c.lineTo(X - 5, y + 8); c.closePath(); c.fill();
+      }
+    });
+    c.fillStyle = '#ffffff'; c.fillRect(x(P.t), 0, 2, hgt);
+    $('#tLabel').textContent = P.t.toFixed(2) + 's / ' + clip.dur.toFixed(2) + 's';
+  }
+  keysCv.addEventListener('pointerdown', (e) => {
+    const r = keysCv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, clip = curClip();
+    const row = TL.rows[Math.floor((my - 18) / 16)], tAt = (X) => clamp(((X - TL.left) / (TL.W - TL.left - 10)) * clip.dur, 0, clip.dur);
+    if (ED.mode === 'rig') setMode('anim');
+    P.playing = false; $('#tPlay').textContent = '▶';
+    let k = null;
+    if (row && row.key) k = (clip.tracks[row.key] || []).find((x) => Math.abs(TL.x(x.t) - mx) < 6);
+    if (row && row.key) { const pid = row.key.split('/')[1]; ED.sel.part = pid; }
+    TL.drag = k ? { k, row } : { scrub: true };
+    keysCv.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const X = ev.clientX - r.left;
+      if (TL.drag.k) { TL.drag.k.t = snapT(tAt(X)); P.t = TL.drag.k.t; } else P.t = snapT(tAt(X));
+      ED.tlDirty = true;
+    };
+    move(e);
+    keysCv.onpointermove = move;
+    keysCv.onpointerup = () => {
+      keysCv.onpointermove = keysCv.onpointerup = null;
+      if (TL.drag.k) { const ks = clip.tracks[TL.drag.row.key]; ks.sort((a, b) => a.t - b.t); for (let i = ks.length - 1; i > 0; i--) if (Math.abs(ks[i].t - ks[i - 1].t) < 0.5 / FPS) ks.splice(i - 1, 1); commit(); }
+      TL.drag = null; refresh();
+    };
+  });
+
+  /* ===================== palco: arrastar, zoom ===================== */
+  const PT = new Map(); let drag = null, pinch = null;
+  function pivotWorld(ch, pid) {
+    if (pid === '_root') return M.ap(P.roots[ch.id], 0, 0);
+    const q = ch.parts.find((x) => x.id === pid), m = P.partMatrix(ch.id + '/' + pid);
+    return m ? M.ap(m, q.x + q.px, q.y + q.py) : [0, 0];
+  }
+  function parentMatrix(ch, pid) {
+    if (pid === '_root') return P.charMatrix(ch);
+    const q = ch.parts.find((x) => x.id === pid);
+    return q.parent ? P.partMatrix(ch.id + '/' + q.parent) : P.roots[ch.id];
+  }
+  function bumpHandles(ch, q) {
+    const m = P.partMatrix(ch.id + '/' + q.id); if (!m) return [];
+    return q.bumps.map((b, i) => {
+      const A = (b.a * Math.PI) / 180, c = Math.cos(A), s = Math.sin(A);
+      const L = (ux, uy) => P.toScreen(...M.ap(m, q.x + b.cx + ux * c - uy * s, q.y + b.cy + ux * s + uy * c));
+      return { i, c: L(0, 0), rx: L(b.rx, 0), ry: L(0, b.ry), L };
+    });
+  }
+  over.addEventListener('wheel', (e) => { e.preventDefault(); P.zoomAt(clamp(P.view.s * (e.deltaY < 0 ? 1.12 : 1 / 1.12), 0.05, 30), e.offsetX, e.offsetY); }, { passive: false });
+  over.addEventListener('pointerdown', (e) => {
+    over.setPointerCapture(e.pointerId); PT.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (PT.size === 2) { const [a, b] = [...PT.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: P.view.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ox: P.view.ox, oy: P.view.oy }; drag = null; return; }
+    const x = e.offsetX, y = e.offsetY;
+    if (e.button === 1 || e.button === 2 || ED.space) { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+    const ch = selChar(), q = selPart();
+    // física: alças das áreas
+    if (ED.mode === 'phys' && ch && q) {
+      for (const h of bumpHandles(ch, q)) for (const [kind, p] of [['c', h.c], ['rx', h.rx], ['ry', h.ry]]) {
+        if (Math.hypot(p[0] - x, p[1] - y) < 12) { ED.sel.bump = h.i; drag = { bump: h.i, kind, q, ch, b0: { ...q.bumps[h.i] }, x, y }; renderInsp(); return; }
+      }
+    }
+    if (ED.mode === 'test' || ED.mode === 'phys') {
+      const h = P.hit(x, y);
+      if (h && h.b >= 0) { drag = { touch: h, x, y, t0: performance.now(), moved: false }; drag.lp = setTimeout(() => { if (drag && drag.touch && !drag.moved) { P.squeeze(h, 0.35); drag.sq = true; } }, 350); return; }
+      if (ED.mode === 'test') { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+    }
+    // selecionar peça
+    let pid = ED.sel.part;
+    const near = ch && pid && Math.hypot(...((p) => [p[0] - x, p[1] - y])(P.toScreen(...pivotWorld(ch, pid)))) < 12;
+    if (!near) {
+      const h = P.hit(x, y);
+      if (h) { ED.sel = { char: h.char.id, part: h.part.id, bump: -1 }; pid = h.part.id; refresh(); }
+      else { drag = { pan: true, x, y, ox: P.view.ox, oy: P.view.oy }; return; }
+    }
+    const c2 = selChar(); if (!c2 || !pid) return;
+    const tk = c2.id + '/' + pid, q2 = pid === '_root' ? null : c2.parts.find((v) => v.id === pid);
+    drag = { edit: true, ch: c2, pid, q: q2, x, y, piv: P.toScreen(...pivotWorld(c2, pid)), pm: parentMatrix(c2, pid),
+      start: ED.mode === 'anim' ? sampled(tk, P.t) : null, q0: q2 ? JSON.parse(JSON.stringify(q2)) : { x: c2.x, y: c2.y, s: c2.s },
+      kids: q2 ? c2.parts.filter((v) => isDesc(c2, v, q2.id)).map((v) => [v, v.x, v.y]) : [], alt: e.altKey };
+  });
+  function isDesc(ch, v, pid) { let c = v; const seen = new Set(); while (c && c.parent && !seen.has(c.id)) { seen.add(c.id); if (c.parent === pid) return true; c = ch.parts.find((x) => x.id === c.parent); } return false; }
+  over.addEventListener('pointermove', (e) => {
+    if (!PT.has(e.pointerId)) return; PT.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pinch && PT.size === 2) {
+      const [a, b] = [...PT.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), s = clamp(pinch.s * d / pinch.d, 0.05, 30);
+      const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      P.view.s = s; P.view.ox = c[0] - (pinch.c[0] - pinch.ox) * (s / pinch.s); P.view.oy = c[1] - (pinch.c[1] - pinch.oy) * (s / pinch.s); return;
+    }
+    if (!drag) return;
+    const x = e.offsetX, y = e.offsetY, dx = (x - drag.x) / P.view.s, dy = (y - drag.y) / P.view.s;
+    if (drag.pan) { P.view.ox = drag.ox + x - drag.x; P.view.oy = drag.oy + y - drag.y; return; }
+    if (drag.touch) {
+      if (Math.hypot(x - drag.x, y - drag.y) > 6) drag.moved = true;
+      if (drag.moved) P.pull(drag.touch, dx / (drag.touch.char.s || 1), dy / (drag.touch.char.s || 1)); return;
+    }
+    if (drag.bump != null) {
+      const m = P.partMatrix(drag.ch.id + '/' + drag.q.id), li = linInv(m), [lx, ly] = M.ap(li, dx, dy), b = drag.q.bumps[drag.bump], b0 = drag.b0;
+      const A = (b.a * Math.PI) / 180, ux = lx * Math.cos(A) + ly * Math.sin(A), uy = -lx * Math.sin(A) + ly * Math.cos(A);
+      if (drag.kind === 'c') { b.cx = b0.cx + lx; b.cy = b0.cy + ly; } else if (drag.kind === 'rx') b.rx = Math.max(2, b0.rx + ux); else b.ry = Math.max(2, b0.ry + uy);
+      return;
+    }
+    if (!drag.edit) return;
+    const li = linInv(drag.pm), [lx, ly] = M.ap(li, x - drag.x, y - drag.y).map((v) => v / P.view.s);
+    const tk = drag.ch.id + '/' + drag.pid;
+    if (ED.mode === 'rig') {
+      const q = drag.q, q0 = drag.q0;
+      if (!q) { // personagem inteiro
+        if (ED.tool === 'scale') drag.ch.s = clamp(q0.s * Math.exp(-(y - drag.y) / 150), 0.05, 20);
+        else { drag.ch.x = q0.x + dx; drag.ch.y = q0.y + dy; }
+      } else if (ED.tool === 'move') {
+        q.x = q0.x + lx; q.y = q0.y + ly;
+        if (!drag.alt) for (const [v, vx, vy] of drag.kids) { v.x = vx + lx; v.y = vy + ly; }
+      } else if (ED.tool === 'pivot') { q.px = q0.px + lx; q.py = q0.py + ly; }
+      else if (ED.tool === 'scale') {
+        const k = clamp(Math.exp(-(y - drag.y) / 150), 0.05, 20), ax = q0.x + q0.px, ay = q0.y + q0.py;
+        q.w = q0.w * k; q.h = q0.h * k; q.px = q0.px * k; q.py = q0.py * k; q.x = ax - q.px; q.y = ay - q.py;
+        q.bumps.forEach((b, i) => { const b0 = q0.bumps[i]; Object.assign(b, { cx: b0.cx * k, cy: b0.cy * k, rx: b0.rx * k, ry: b0.ry * k }); });
+      }
+      return;
+    }
+    if (ED.mode === 'anim') {
+      const s0 = drag.start;
+      if (ED.tool === 'rot') {
+        const a0 = Math.atan2(drag.y - drag.piv[1], drag.x - drag.piv[0]), a1 = Math.atan2(y - drag.piv[1], x - drag.piv[0]);
+        let d = ((a1 - a0) * 180) / Math.PI; if (det(drag.pm) < 0) d = -d;
+        if (e.shiftKey) d = Math.round(d / 15) * 15;
+        setKey(tk, P.t, { r: Math.round((s0.r + d) * 10) / 10 });
+      } else if (ED.tool === 'move') setKey(tk, P.t, { x: s0.x + lx, y: s0.y + ly });
+      else if (ED.tool === 'scale') {
+        const d0 = Math.hypot(drag.x - drag.piv[0], drag.y - drag.piv[1]) || 1, d1 = Math.hypot(x - drag.piv[0], y - drag.piv[1]);
+        const k = clamp(d1 / d0, 0.05, 20); setKey(tk, P.t, e.shiftKey ? { sy: s0.sy * k } : { sx: s0.sx * k, sy: s0.sy * k });
+      }
+    }
+  });
+  const endPtr = (e) => {
+    PT.delete(e.pointerId); if (PT.size < 2) pinch = null;
+    if (!drag) return;
+    if (drag.touch) {
+      clearTimeout(drag.lp);
+      if (!drag.moved && !drag.sq && performance.now() - drag.t0 < 350) P.slap(drag.touch);
+      P.release(drag.touch);
+    }
+    if (drag.edit || drag.bump != null) { commit(); renderInsp(); }
+    drag = null;
+  };
+  over.addEventListener('pointerup', endPtr); over.addEventListener('pointercancel', endPtr);
+  over.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('#zIn').addEventListener('click', () => P.zoomAt(clamp(P.view.s * 1.25, 0.05, 30), P.W / 2, P.H / 2));
+  $('#zOut').addEventListener('click', () => P.zoomAt(clamp(P.view.s / 1.25, 0.05, 30), P.W / 2, P.H / 2));
+  $('#zFit').addEventListener('click', () => P.fit());
+
+  /* ===================== sobreposição (pivôs, seleção, física) ===================== */
+  function drawOverlay() {
+    const dpr = P.dpr; if (over.width !== stage.width || over.height !== stage.height) { over.width = stage.width; over.height = stage.height; }
+    const c = octx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, P.W, P.H);
+    // borda do palco
+    const [x0, y0] = P.toScreen(0, 0), [x1, y1] = P.toScreen(proj.w, proj.h);
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.setLineDash([4, 4]); c.strokeRect(x0, y0, x1 - x0, y1 - y0); c.setLineDash([]);
+    if (ED.mode === 'test') return;
+    const ch = selChar(); if (!ch || !P.roots) return;
+    // pivôs e ligações de todas as peças do personagem
+    for (const q of ch.parts) {
+      const m = P.partMatrix(ch.id + '/' + q.id); if (!m) continue;
+      const p = P.toScreen(...M.ap(m, q.x + q.px, q.y + q.py));
+      if (q.parent) { const pp = pivotWorld(ch, q.parent), s = P.toScreen(...pp); c.strokeStyle = 'rgba(255,122,208,0.35)'; c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(p[0], p[1]); c.stroke(); }
+      c.fillStyle = q.id === ED.sel.part ? '#ffffff' : 'rgba(255,122,208,0.7)'; c.beginPath(); c.arc(p[0], p[1], q.id === ED.sel.part ? 5 : 3, 0, 7); c.fill();
+    }
+    const q = selPart();
+    if (q) {
+      const m = P.partMatrix(ch.id + '/' + q.id);
+      if (m) {
+        const cs = [[0, 0], [q.w, 0], [q.w, q.h], [0, q.h]].map(([a, b]) => P.toScreen(...M.ap(m, q.x + a, q.y + b)));
+        c.strokeStyle = '#ff7ad0'; c.lineWidth = 1.5; c.beginPath(); cs.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.stroke(); c.lineWidth = 1;
+        const p = P.toScreen(...M.ap(m, q.x + q.px, q.y + q.py));
+        c.strokeStyle = '#fff'; c.beginPath(); c.arc(p[0], p[1], 9, 0, 7); c.moveTo(p[0] - 13, p[1]); c.lineTo(p[0] + 13, p[1]); c.moveTo(p[0], p[1] - 13); c.lineTo(p[0], p[1] + 13); c.stroke();
+      }
+      if (ED.mode === 'phys') for (const h of bumpHandles(ch, q)) {
+        const on = h.i === ED.sel.bump; c.strokeStyle = on ? '#ffd166' : 'rgba(255,209,102,0.6)'; c.lineWidth = on ? 2 : 1;
+        c.beginPath(); for (let i = 0; i <= 32; i++) { const a = (i / 32) * Math.PI * 2, b = q.bumps[h.i], pt = h.L(Math.cos(a) * b.rx, Math.sin(a) * b.ry); i ? c.lineTo(...pt) : c.moveTo(...pt); } c.stroke();
+        for (const [p, col] of [[h.c, '#ffd166'], [h.rx, '#7ad0ff'], [h.ry, '#7affb0']]) { c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], 6, 0, 7); c.fill(); }
+        c.lineWidth = 1;
+      }
+    } else if (ED.sel.part === '_root') {
+      const p = P.toScreen(...pivotWorld(ch, '_root'));
+      c.strokeStyle = '#fff'; c.lineWidth = 2; c.strokeRect(p[0] - 8, p[1] - 8, 16, 16); c.lineWidth = 1;
+    }
+  }
+
+  /* ===================== modo Testar ===================== */
+  function renderTest() {
+    const bar = $('#testbar'); bar.hidden = ED.mode !== 'test'; bar.textContent = '';
+    if (ED.mode !== 'test') return;
+    const acts = el('div', 'acts');
+    proj.clips.forEach((c, i) => acts.append(btn(c.name, () => { P.clip = i; P.t = 0; P.playing = true; renderClips(); renderTest(); }, null, i === P.clip ? 'on' : '')));
+    bar.append(acts);
+    const r = el('div', 'row2');
+    r.append(slider('Velocidade', P.speed, 0.25, 3, 0.05, (v) => { P.speed = v; }));
+    const f = slider('Firmeza', P.firm == null ? 0.35 : P.firm, 0, 1, 0.01, (v) => { P.firm = v; });
+    r.append(f, btn('↺ do arquivo', () => { P.firm = null; renderTest(); }, 'Usar a firmeza de cada área'));
+    bar.append(r);
+  }
+
+  /* ===================== salvar / abrir / exportar ===================== */
+  const slug = () => (proj.name || 'cena').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_').slice(0, 40) || 'cena';
+  function saveMoa() { const s = JSON.stringify(pruned()); download(new Blob([s], { type: 'application/json' }), slug() + '.moa'); ED.dirty = false; toast('Salvo: ' + slug() + '.moa (' + (s.length / 1e6).toFixed(1) + ' MB)'); }
+  $('#bSave').addEventListener('click', saveMoa);
+  $('#bOpen').addEventListener('click', () => $('#fileOpen').click());
+  $('#fileOpen').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.size > 100e6) return toast('Arquivo grande demais (máx. 100 MB).');
+    try { await setProject(M.sanitize(JSON.parse(await f.text()))); toast('Aberto: ' + proj.name); }
+    catch (err) { toast('Não deu para abrir: ' + err.message); }
+  });
+  $('#bNew').addEventListener('click', () => { if (confirm('Começar um projeto novo? O atual some se não foi salvo.')) setProject(M.newProject()); });
+  $('#bUndo').addEventListener('click', undo); $('#bRedo').addEventListener('click', redo);
+
+  function modal(title, body) {
+    const m = $('#modal'), box = m.querySelector('.box'); box.textContent = '';
+    box.append(el('h2', null, title), body, btn('Fechar', () => { m.hidden = true; }, null, 'close'));
+    m.hidden = false;
+  }
+  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') e.target.hidden = true; });
+
+  // jogador separado, fora da tela, para gerar quadros no tamanho da cena
+  async function offPlayer(maxSide) {
+    const k = Math.min(1, maxSide / Math.max(proj.w, proj.h)), w = Math.round(proj.w * k / 2) * 2, h = Math.round(proj.h * k / 2) * 2;
+    const cv = el('canvas'); cv.width = w; cv.height = h;
+    const X = M.Player(cv, { preserve: true, onSound: () => {} });
+    await X.load(JSON.parse(JSON.stringify(pruned()))); X.W = w; X.H = h; X.dpr = 1; X.view = { s: k, ox: 0, oy: 0 }; X.clip = P.clip;
+    return { X, cv, w, h };
+  }
+  function frames(X, fps, n, each) { // pré-roda um ciclo para a física assentar
+    const clip = X.proj.clips[X.clip]; X.playing = false;
+    for (let i = 0; i < fps * Math.min(clip.dur, 3); i++) { X.t = (i / fps) % clip.dur; X.update(1 / fps); }
+    for (let i = 0; i < n; i++) { X.t = Math.min(clip.dur, i / fps); X.update(1 / fps); X.render(); each(i); }
+  }
+  $('#bExport').addEventListener('click', () => {
+    const b = el('div', 'export');
+    const clipSel = el('select'); proj.clips.forEach((c, i) => clipSel.append(new Option(c.name, i, false, i === P.clip)));
+    const size = el('select'); [[256, 'pequeno 256'], [512, 'médio 512'], [1024, 'grande 1024']].forEach(([v, t]) => size.append(new Option(t, v, false, v === 512)));
+    const fps = el('select'); [12, 15, 24, 30].forEach((v) => fps.append(new Option(v + ' qps', v, false, v === 15)));
+    const opts = el('div', 'row2'); opts.append(clipSel, size, fps);
+    const status = el('p', 'muted');
+    const run = (fn) => async () => { status.textContent = 'Gerando…'; try { await fn(); status.textContent = 'Pronto!'; } catch (err) { status.textContent = 'Erro: ' + err.message; } };
+    b.append(el('p', null, 'Animação, tamanho e quadros por segundo (para vídeo, GIF e sprite sheet):'), opts,
+      btn('📦 Pacote para o jogo (.moa)', () => { saveMoa(); }, 'Abra no jogo: Mapa → 🎬 Minhas cenas → Importar', 'wide'),
+      btn('🎥 Vídeo WebM', run(() => exportVideo(+clipSel.value, +size.value, +fps.value)), 'Grava a animação em vídeo (sem som)', 'wide'),
+      btn('🌀 GIF animado', run(() => exportGif(+clipSel.value, +size.value, +fps.value)), 'GIF (até 256 cores)', 'wide'),
+      btn('🖼️ Sprite sheet PNG', run(() => exportSheet(+clipSel.value, +size.value, +fps.value)), 'Todos os quadros numa imagem', 'wide'), status);
+    modal('📤 Exportar', b);
+  });
+  async function exportSheet(ci, side, fps) {
+    const keep = P.clip; P.clip = ci; const { X, cv, w, h } = await offPlayer(side); P.clip = keep;
+    const n = clamp(Math.round(X.proj.clips[ci].dur * fps), 1, 240), cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+    const k = Math.min(1, 8192 / (cols * w), 8192 / (rows * h)), fw = Math.floor(w * k), fh = Math.floor(h * k);
+    const sh = el('canvas'); sh.width = cols * fw; sh.height = rows * fh; const g = sh.getContext('2d'); g.imageSmoothingEnabled = !proj.pixel;
+    frames(X, fps, n, (i) => g.drawImage(cv, (i % cols) * fw, Math.floor(i / cols) * fh, fw, fh));
+    sh.toBlob((bl) => download(bl, `${slug()}_${X.proj.clips[ci].name}_${fw}x${fh}_${n}q.png`), 'image/png');
+    X.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  async function exportVideo(ci, side, fps) {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Este navegador não grava vídeo.');
+    const keep = P.clip; P.clip = ci; const { X, cv } = await offPlayer(side); P.clip = keep;
+    const clip = X.proj.clips[ci], loops = clip.loop ? Math.max(1, Math.ceil(4 / clip.dur)) : 1;
+    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    const stream = cv.captureStream(fps), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 }), chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const done = new Promise((ok) => { rec.onstop = ok; });
+    X.playing = true; X.t = 0; rec.start();
+    const total = clip.dur * loops; let last = performance.now(), el2 = 0;
+    await new Promise((ok) => { const tick = (now) => { const dt = (now - last) / 1000; last = now; el2 += dt; X.update(dt); X.render(); if (el2 < total) requestAnimationFrame(tick); else ok(); }; requestAnimationFrame(tick); });
+    rec.stop(); await done;
+    download(new Blob(chunks, { type: 'video/webm' }), `${slug()}_${clip.name}.webm`);
+    X.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  async function exportGif(ci, side, fps) {
+    const keep = P.clip; P.clip = ci; const { X, cv, w, h } = await offPlayer(Math.min(side, 512)); P.clip = keep;
+    const n = clamp(Math.round(X.proj.clips[ci].dur * fps), 1, 200), c2 = el('canvas'); c2.width = w; c2.height = h;
+    const g = c2.getContext('2d', { willReadFrequently: true }); const fr = [];
+    frames(X, fps, n, () => { g.drawImage(cv, 0, 0); fr.push(g.getImageData(0, 0, w, h).data); });
+    download(new Blob([gifEncode(fr, w, h, Math.round(100 / fps))], { type: 'image/gif' }), `${slug()}_${X.proj.clips[ci].name}.gif`);
+    X.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  // GIF: paleta com as 256 cores mais usadas (15 bits) + LZW
+  function gifEncode(frames2, w, h, delay) {
+    const cnt = new Uint32Array(32768);
+    for (const d of frames2) for (let i = 0; i < d.length; i += 8) cnt[((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3)]++;
+    const top = [...cnt.keys()].filter((i) => cnt[i]).sort((a, b) => cnt[b] - cnt[a]).slice(0, 256);
+    const pal = top.map((c) => [((c >> 10) & 31) * 8 + 4, ((c >> 5) & 31) * 8 + 4, (c & 31) * 8 + 4]);
+    while (pal.length < 256) pal.push([0, 0, 0]);
+    const map = new Int16Array(32768).fill(-1);
+    const near = (c) => { if (map[c] >= 0) return map[c]; const r = ((c >> 10) & 31) * 8 + 4, gg = ((c >> 5) & 31) * 8 + 4, b = (c & 31) * 8 + 4; let bi = 0, bd = 1e9; for (let i = 0; i < 256; i++) { const p = pal[i], d = (p[0] - r) ** 2 + (p[1] - gg) ** 2 + (p[2] - b) ** 2; if (d < bd) { bd = d; bi = i; } } return (map[c] = bi); };
+    const out = []; const b8 = (v) => out.push(v & 255), b16 = (v) => { b8(v); b8(v >> 8); };
+    'GIF89a'.split('').forEach((c) => b8(c.charCodeAt(0)));
+    b16(w); b16(h); b8(0xf7); b8(0); b8(0); for (const p of pal) { b8(p[0]); b8(p[1]); b8(p[2]); }
+    b8(0x21); b8(0xff); b8(11); 'NETSCAPE2.0'.split('').forEach((c) => b8(c.charCodeAt(0))); b8(3); b8(1); b16(0); b8(0);
+    for (const d of frames2) {
+      b8(0x21); b8(0xf9); b8(4); b8(4); b16(delay); b8(0); b8(0);
+      b8(0x2c); b16(0); b16(0); b16(w); b16(h); b8(0);
+      const idx = new Uint8Array(w * h); for (let i = 0; i < idx.length; i++) { const o = i * 4; idx[i] = near(((d[o] >> 3) << 10) | ((d[o + 1] >> 3) << 5) | (d[o + 2] >> 3)); }
+      b8(8); const data = lzw(idx);
+      for (let i = 0; i < data.length; i += 255) { const n = Math.min(255, data.length - i); b8(n); for (let j = 0; j < n; j++) out.push(data[i + j]); }
+      b8(0);
+    }
+    b8(0x3b); return new Uint8Array(out);
+  }
+  function lzw(idx) {
+    const out = [], CLEAR = 256, EOI = 257; let size = 9, next = 258, acc = 0, nb = 0; const dict = new Map();
+    const emit = (c) => { acc |= c << nb; nb += size; while (nb >= 8) { out.push(acc & 255); acc >>>= 8; nb -= 8; } };
+    emit(CLEAR); let prefix = idx[0];
+    for (let i = 1; i < idx.length; i++) {
+      const k = idx[i], key = prefix * 256 + k, v = dict.get(key);
+      if (v !== undefined) { prefix = v; continue; }
+      emit(prefix);
+      if (next === 4096) { emit(CLEAR); dict.clear(); next = 258; size = 9; }
+      else { if (next >= (1 << size)) size++; dict.set(key, next++); }
+      prefix = k;
+    }
+    emit(prefix); emit(EOI); if (nb > 0) out.push(acc & 255);
+    return out;
+  }
+
+  /* ===================== ajuda ===================== */
+  $('#bHelp').addEventListener('click', () => {
+    const b = el('div', 'help');
+    const steps = [
+      ['1. Escolha', 'Na esquerda: Personagens (todas do jogo, já desmontadas), Cenários (com cenas prontas) e Meus (os que você guardou ou criou).'],
+      ['2. 🧩 Montar', 'Toque numa peça e arraste (✥). Use ◎ para pôr o pivô na junta (ombro, quadril, joelho). Na direita escolha o pai de cada peça e a ordem Z (quem fica na frente).'],
+      ['3. 🎞️ Animar', 'Escolha o tempo na linha embaixo e arraste a peça: ↻ gira, ✥ move, ⤢ estica. Cada mexida grava uma chave ◆. Várias chaves = movimento. Cada animação vira um botão de interação.'],
+      ['4. 🍑 Física', 'Selecione a peça e toque em ➕ Área de física. Arraste o ponto amarelo (centro), o azul (largura) e o verde (altura). Firmeza baixa = balança mais.'],
+      ['5. ▶ Testar', 'Toque nos botões das animações. Toque na área = tapa, arrastar = puxar, segurar = apertar.'],
+      ['6. 💾 Salvar e 📤 Exportar', 'Salvar gera um arquivo .moa (abre de novo aqui com 📂). Exportar: pacote para o jogo, vídeo WebM, GIF ou sprite sheet.'],
+      ['Atalhos', 'Espaço = tocar/pausar · Ctrl+Z/Ctrl+Y = desfazer/refazer · Ctrl+S = salvar · roda/pinça = zoom · arrastar fundo = mover a vista · Shift ao girar = passos de 15°.'],
+    ];
+    for (const [t, d] of steps) { b.append(el('h4', null, t), el('p', null, d)); }
+    b.append(el('p', 'muted', 'O manual completo está em docs/ANIMADOR.md.'));
+    modal('❓ Como usar', b);
+  });
+
+  /* ===================== teclado ===================== */
+  window.addEventListener('keydown', (e) => {
+    if (e.target.matches('input, select, textarea')) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+    else if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveMoa(); }
+    else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'Delete' && selPart() && ED.mode === 'rig') delPart(selChar(), selPart());
+    else if (e.key === 'k' && trackKey()) { setKey(trackKey(), P.t, {}); commit(); refresh(); }
+  });
+
+  /* ===================== laço ===================== */
+  function refresh() { renderTools(); renderClips(); renderInsp(); renderTest(); hint(); ED.tlDirty = true; $('#tPlay').textContent = P.playing ? '⏸' : '▶'; }
+  let lastT = performance.now(), lastInspT = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    const r = stage.getBoundingClientRect();
+    if (Math.round(r.width * P.dpr) !== stage.width || Math.round(r.height * P.dpr) !== stage.height) { P.resize(); if (P.proj) P.fit(); }
+    P.update(dt); P.render(); drawOverlay();
+    if (P.playing || ED.tlDirty) { drawTimeline(); ED.tlDirty = false; }
+    if (!P.playing && ED.mode === 'anim' && now - lastInspT > 250 && !drag && !document.activeElement.matches('#insp input')) { lastInspT = now; }
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Alt') ED.alt = true; });
+
+  /* ===================== início ===================== */
+  (async () => {
+    P.resize();
+    let saved = null;
+    try { saved = await DB.get('kv', 'autosave'); } catch (e) { /* sem IndexedDB */ }
+    if (saved) {
+      try { await setProject(M.sanitize(JSON.parse(saved))); toast('Continuando o último projeto (salvo automático).'); } catch (e) { saved = null; }
+    }
+    if (!saved) await loadScene(SCENES[0]);
+    setMode('rig'); renderLib(); requestAnimationFrame(frame);
+  })();
+})();

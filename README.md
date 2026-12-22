@@ -24,3 +24,8 @@
 - Brinquedo rosa (`art/source/brinquedo_rosa.webp` → `python3 tools/toy.py` → `game/assets/toy.png`): parceiro no Fuckable Ass (👤 alterna cilindro / corpo / brinquedo) e item 🩷 no sofá da Sala (Nv 6).
 - Tela principal: zoom (roda, pinça, ＋ － ⟲) e boca que abre ao trazer comida e mastiga.
 - Fuckable Ass também para robôs compradas e imagens importadas (botão 🍑 na cena; ↩ Normal volta), sem gastar bateria nem dar créditos, e para Clarise (vença a louça 1x) e Camila (amiga): a cena usa uma foto da vista de costas do próprio modelo delas (`snapFriend` em main.js). Tudo a partir do ❤ Nv 6.
+
+## 🎬 Animador (personagens, animações, física e cenas)
+- `game/dist/animador.html` (gerado por `python3 tools/editor_assets.py && python3 tools/build_editor.py`): editor offline com todos os personagens e cenários do jogo já desmontados em peças. Montar (pivô, pai, Z), animar com poses-chave e sons, editar a física (áreas de glúteo/peito/coxa e balanço de cabelo), testar, salvar/abrir `.moa` e exportar (pacote para o jogo, vídeo WebM, GIF, sprite sheet PNG).
+- No jogo: Mapa → 🎬 Minhas cenas → Importar `.moa` (cada animação vira um botão de interação; toque/puxar/apertar).
+- Manual completo: `docs/ANIMADOR.md`. Motor compartilhado: `game/moa_anim.js` (todo arquivo passa por `sanitize`).

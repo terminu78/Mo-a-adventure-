@@ -143,6 +143,24 @@ button span { display: block; font-size: 20px; }
 
 /* Casa Mágica Midiática (laboratório das robôs) */
 #map .place.lab { background: #6a2a8aee; left: 78%; top: 54%; }
+#map .place.scn { background: #2a4a7aee; left: 48%; top: 52%; }
+#scenes { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: #150e28; color: #fff; }
+#scenes[hidden] { display: none; }
+#scenes .sctop { display: flex; align-items: center; gap: 8px; padding: 8px; background: #241848; }
+#scenes .scname { flex: 1; font-weight: 700; }
+#scenes .sclist { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+#scenes .schint { opacity: 0.8; font-size: 13px; margin: 0; }
+#scenes .scrow { display: grid; grid-template-columns: 1fr auto auto; grid-template-rows: auto auto; gap: 2px 6px; align-items: center; background: #2c2552; border-radius: 10px; padding: 8px; }
+#scenes .scrow small { grid-row: 2; opacity: 0.7; }
+#scenes .scrow button { grid-row: 1 / 3; }
+#scenes .scview { flex: 1; position: relative; min-height: 0; }
+#scenes .scview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#scenes .scbar { padding: 6px; background: #241848; display: flex; flex-direction: column; gap: 6px; }
+#scenes .scacts { display: flex; flex-wrap: wrap; gap: 5px; }
+#scenes .scacts button.on { background: #ff7ad0; color: #22102e; }
+#scenes .scctl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#scenes .scctl label { display: flex; gap: 4px; align-items: center; }
+#scenes [hidden] { display: none; }
 #lab { position: absolute; inset: 0; z-index: 5; overflow: hidden; touch-action: none; }
 #lab.hub { background:
   radial-gradient(ellipse at 50% 58%, #ff7ad055 0 18%, #0000 40%),
