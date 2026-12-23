@@ -21,7 +21,7 @@
   const NEEDS = ['fome', 'higiene', 'energia', 'humor'];
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
     sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
-    coins: 0, robots: [], daily: 0 };
+    coins: D.coins.start, robots: [], daily: 0 };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;

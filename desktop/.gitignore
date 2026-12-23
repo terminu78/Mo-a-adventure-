@@ -1,0 +1,5 @@
+# gerados por tools/build_exe.sh
+dist/
+game/
+MoaAdventure.exe
+rsrc_windows_*.syso

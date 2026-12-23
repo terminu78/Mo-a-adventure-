@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-GfG9Juu8zanvE29oF+e4FgFJU2B30MSHjFsoi3JoRLw='; script-src 'sha256-NACQ9Rpr00dyw9nZlrKDpZDqzc5yI/C4Ah3GHmwpM18=' 'sha256-6bx3v7l9TP+FwkGTjMxrn0Op/OgFpxJ2icoDq/e+W2A=' 'sha256-wIYc98z0vuhyMGqGhUxl7N+NRYtf3TwbuyliWVXijvw='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-GfG9Juu8zanvE29oF+e4FgFJU2B30MSHjFsoi3JoRLw='; script-src 'sha256-NACQ9Rpr00dyw9nZlrKDpZDqzc5yI/C4Ah3GHmwpM18=' 'sha256-6bx3v7l9TP+FwkGTjMxrn0Op/OgFpxJ2icoDq/e+W2A=' 'sha256-Yen+GFjJ57C7Leqk/3pKKuxKCzjL+daXwQ08e1SNg0M='; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Moa Adventure</title>
 <style>* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -371,7 +371,7 @@ window.MOA_DATA = Object.freeze({
   const NEEDS = ['fome', 'higiene', 'energia', 'humor'];
   const DEFAULT = { adult: false, fome: 80, higiene: 80, energia: 80, humor: 70, xp: 0, level: 1,
     sleeping: false, fainted: false, bestRun: 0, bestStars: 0, bestRhythm: 0, bestTrench: 0, bestHide: 0, bestCouple: 0, karma: 0, sound: true, t: 0,
-    coins: 0, robots: [], daily: 0 };
+    coins: D.coins.start, robots: [], daily: 0 };
 
   function hash(str) { // FNV-1a 32 bits
     let h = 0x811c9dc5;
